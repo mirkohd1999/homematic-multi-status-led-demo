@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
-    BLINK_MULTIPLE, BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES,
+    BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES, HS_COLORS,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DUTY_LIMIT,
     DUTY_SENSORS, GLOBAL_GAP, INTERVAL, MIN_INTERVAL, RETRY_DELAY, TARGET,
     UNAVAILABLE_STATES,
@@ -52,6 +52,22 @@ class LEDController:
         self.blocked = None
         self.target_ready = False
         self.unsubscribe = None
+        self.listeners = set()
+        self.diagnostic = {
+            "target_led": self.target,
+            "active_colors": [],
+            "active_count": 0,
+            "status": "starting",
+            "requested_color": None,
+            "last_sent_color": None,
+            "last_sent_effect": None,
+            "reported_hs_color": None,
+            "reported_rgb_color": None,
+            "reported_effect": None,
+            "source_states": {},
+            "seconds_per_color": self.rotation.interval,
+            "last_error": None,
+        }
 
     @staticmethod
     def _value(state):
@@ -64,10 +80,39 @@ class LEDController:
         )
 
     @callback
+    def add_listener(self, listener):
+        self.listeners.add(listener)
+        return lambda: self.listeners.discard(listener)
+
+    @callback
+    def _publish(self, **changes):
+        previous = self.diagnostic
+        updated = {**previous, **changes}
+        if updated == previous:
+            return
+        self.diagnostic = updated
+        for listener in tuple(self.listeners):
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("Cannot publish status diagnostic for %s", self.target)
+
+    @callback
+    def _reported(self, state):
+        attrs = state.attributes if state else {}
+        self._publish(
+            reported_state=self._value(state),
+            reported_hs_color=attrs.get("hs_color"),
+            reported_rgb_color=attrs.get("rgb_color"),
+            reported_effect=attrs.get("effect"),
+        )
+
+    @callback
     def _on_state_changed(self, event):
         data = event.data
         old, new = data.get("old_state"), data.get("new_state")
         if data.get("entity_id") == self.target:
+            self._reported(new)
             old_effects = old.attributes.get("effect_list") if old else None
             new_effects = new.attributes.get("effect_list") if new else None
             if self._ready(old) != self._ready(new) or old_effects != new_effects:
@@ -109,9 +154,20 @@ class LEDController:
         while True:
             self.wake.clear()
             state = self.hass.states.get(self.target)
+            self._reported(state)
+            source_states = {
+                entity: self._value(self.hass.states.get(entity)) for entity in self.sources
+            }
+            active = active_colors(self.config, source_states)
+            self._publish(
+                active_colors=list(active),
+                active_count=len(active),
+                source_states=source_states,
+            )
             if not self.target_validator() or not self._ready(state):
                 self.sent = _NOT_SENT
                 self.target_ready = False
+                self._publish(status="target_unavailable")
                 await self._wait()
                 continue
             if not self.target_ready:
@@ -126,32 +182,32 @@ class LEDController:
                     self.sent = _NOT_SENT
                 self.blocked = blocked
             if blocked:
+                self._publish(status="duty_cycle_paused")
                 await self._wait()
                 continue
 
             now = loop.time()
             if now < self.retry_at:
+                self._publish(status="retry_wait")
                 await self._wait(self.retry_at - now)
                 continue
-            active = active_colors(self.config, {
-                entity: self._value(self.hass.states.get(entity)) for entity in self.sources
-            })
             color = self.rotation.choose(active, now)
-            blink = (
-                self.config.get(BLINK_MULTIPLE, True) if len(active) > 1
-                else self.config.get(BLINK_SINGLE, False)
-            )
+            # Multiple statuses always mean direct, alternating colors. The native
+            # blink effect only repeats one color and must not hide this rotation.
+            blink = len(active) == 1 and self.config.get(BLINK_SINGLE, False)
             effect = effect_for(state.attributes.get("effect_list"), bool(blink)) if color else None
             signature = (color, effect)
+            self._publish(requested_color=color, status="running")
             if signature != self.sent:
                 # The physical LED is already off; no need to send an off command at startup.
                 if color is None and state.state == "off" and self.sent is _NOT_SENT:
                     self.sent = signature
+                    self._publish(last_sent_color=None, last_sent_effect=None)
                 else:
                     try:
+                        self._publish(status="waiting_for_command")
                         async with self.gate.lock:
                             await self.gate.wait()
-                            # Changes received while queued must be re-evaluated, never sent stale.
                             if (self.wake.is_set() or self._duty_blocked()
                                 or not self.target_validator()
                                 or not self._ready(self.hass.states.get(self.target))):
@@ -160,20 +216,25 @@ class LEDController:
                             service = "turn_off"
                             if color:
                                 service = "turn_on"
-                                data["rgb_color"] = list(COLORS[color])
+                                # Homematic(IP) Local fixed-color LEDs natively expose HS.
+                                # Pass hue/saturation explicitly, not converted RGB.
+                                data["hs_color"] = list(HS_COLORS[color])
                                 data["brightness_pct"] = int(self.config.get(BRIGHTNESS, DEFAULT_BRIGHTNESS))
                                 if effect is not None:
                                     data["effect"] = effect
+                            _LOGGER.debug("LED %s: active=%s, action=%s, requested=%s, effect=%s",
+                                          self.target, active, service, color, effect)
                             try:
                                 await self.hass.services.async_call("light", service, data, blocking=True)
                             finally:
                                 self.gate.mark()
                         self.sent = signature
-                    except Exception:
-                        # Keep retrying slowly; no burst loop if CCU is unreachable.
+                        self._publish(last_sent_color=color, last_sent_effect=effect, last_error=None, status="running")
+                    except Exception as err:
                         _LOGGER.exception("LED command failed for %s; retrying in %.0f s", self.target, RETRY_DELAY)
                         self.sent = _NOT_SENT
                         self.retry_at = loop.time() + RETRY_DELAY
+                        self._publish(status="retry_wait", last_error=type(err).__name__)
                         continue
 
             self.retry_at = 0.0

@@ -7,7 +7,6 @@ TARGET_UID = "target_unique_id"
 INTERVAL = "interval"
 BRIGHTNESS = "brightness"
 BLINK_SINGLE = "blink_single"
-BLINK_MULTIPLE = "blink_multiple"
 DUTY_SENSORS = "duty_sensors"
 DUTY_LIMIT = "duty_limit"
 
@@ -21,8 +20,17 @@ COLORS = {
     "cyan": (0, 255, 255),
     "white": (255, 255, 255),
 }
-DEFAULT_INTERVAL = 30
-MIN_INTERVAL = 10
+HS_COLORS = {
+    "red": (0.0, 100.0),
+    "green": (120.0, 100.0),
+    "blue": (240.0, 100.0),
+    "yellow": (60.0, 100.0),
+    "violet": (300.0, 100.0),
+    "cyan": (180.0, 100.0),
+    "white": (0.0, 0.0),
+}
+DEFAULT_INTERVAL = 10
+MIN_INTERVAL = 5
 DEFAULT_BRIGHTNESS = 35
 DEFAULT_DUTY_LIMIT = 70
 GLOBAL_GAP = 5.0

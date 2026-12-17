@@ -29,7 +29,7 @@ sys.modules.update({
     "homeassistant.helpers.event": event,
 })
 
-from hmip_multistatus_led.const import COLORS
+from hmip_multistatus_led.const import COLORS, HS_COLORS
 from hmip_multistatus_led.logic import Rotation, active_colors, duty_is_blocked, effect_for, wanted_states
 from hmip_multistatus_led.controller import CommandGate, LEDController
 
@@ -70,14 +70,14 @@ class LogicTest(unittest.TestCase):
         self.assertIsNone(r.deadline)
         self.assertEqual(r.choose(("red",), 1000), "red")
 
-    def test_active_change_retains_active_color(self):
+    def test_new_active_color_shown_immediately(self):
         r = Rotation(30)
         r.commit(("green",), "green", 0)
-        self.assertEqual(r.choose(("red", "green"), 1), "green")
-        r.commit(("red", "green"), "green", 1)
+        self.assertEqual(r.choose(("red", "green"), 1), "red")
+        r.commit(("red", "green"), "red", 1)
         self.assertEqual(r.deadline, 31)
-        self.assertEqual(r.choose(("red", "green"), 30), "green")
-        self.assertEqual(r.choose(("red", "green"), 31), "red")
+        self.assertEqual(r.choose(("red", "green"), 30), "red")
+        self.assertEqual(r.choose(("red", "green"), 31), "green")
         self.assertEqual(r.choose(("blue",), 31), "blue")
         self.assertIsNone(r.choose((), 32))
 
@@ -168,7 +168,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         return c
 
     async def wait_calls(self, count):
-        async with asyncio.timeout(1):
+        async with asyncio.timeout(2):
             while len(self.hass.calls) < count:
                 await asyncio.sleep(.005)
 
@@ -177,18 +177,20 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.06)
         self.assertEqual(self.hass.calls, [])
 
-    async def test_single_steady_then_two_blinking_then_off(self):
+    async def test_single_steady_then_two_direct_colors_then_off(self):
         self.start()
         self.hass.set("binary_sensor.red", "on")
         await self.wait_calls(1)
-        self.assertEqual(self.hass.calls[0][2]["rgb_color"], [255, 0, 0])
+        self.assertEqual(self.hass.calls[0][2]["hs_color"], [0.0, 100.0])
         self.assertEqual(self.hass.calls[0][2]["effect"], "ON")
         await asyncio.sleep(.08)
         self.assertEqual(len(self.hass.calls), 1)
         self.hass.set("binary_sensor.blue", "on")
         await self.wait_calls(3)
-        self.assertEqual(self.hass.calls[1][2]["effect"], "BLINKING_SLOW")
-        self.assertEqual(self.hass.calls[2][2]["rgb_color"], [0, 0, 255])
+        self.assertEqual(self.hass.calls[1][2]["effect"], "ON")
+        self.assertEqual(self.hass.calls[1][2]["hs_color"], [240.0, 100.0])
+        self.assertEqual(self.hass.calls[2][2]["effect"], "ON")
+        self.assertEqual(self.hass.calls[2][2]["hs_color"], [0.0, 100.0])
         # Fake the HA target's on-state feedback, then turn both sources off.
         self.hass.set("light.led", "on", self.attrs)
         self.hass.set("binary_sensor.red", "off")
@@ -215,7 +217,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.hass.calls)
         self.hass.set("sensor.duty", "63")
         await self.wait_calls(1)
-        self.assertEqual(self.hass.calls[0][2]["rgb_color"], [255, 0, 0])
+        self.assertEqual(self.hass.calls[0][2]["hs_color"], [0.0, 100.0])
 
     async def test_target_recovery(self):
         self.hass.set("light.led", "unavailable", self.attrs)
@@ -251,6 +253,48 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
             self.hass.set("binary_sensor.red", "on")
             await self.wait_calls(2)
         self.assertGreaterEqual(self.hass.calls[1][3] - self.hass.calls[0][3], .035)
+
+    async def test_red_green_sequence_with_legacy_blink_setting_and_diagnostics(self):
+        self.hass.set("binary_sensor.green", "on")
+        self.hass.set("binary_sensor.red", "on")
+        c = self.start({
+            **self.config,
+            "green_entities": ["binary_sensor.green"],
+            "blink_multiple": True,  # legacy setting must not select native blink
+        })
+        await self.wait_calls(5)
+        colors = [call[2]["hs_color"] for call in self.hass.calls[:5]]
+        self.assertEqual(colors, [[0.0, 100.0], [120.0, 100.0], [0.0, 100.0],
+                                  [120.0, 100.0], [0.0, 100.0]])
+        self.assertTrue(all(call[2]["effect"] == "ON" for call in self.hass.calls))
+        self.assertEqual(c.diagnostic["active_count"], 2)
+        self.assertEqual(c.diagnostic["active_colors"], ["red", "green"])
+        self.assertEqual(c.diagnostic["last_sent_color"], "red")
+
+    async def test_six_independent_leds_each_cycle_seven_colors(self):
+        led_names = [f"light.led_{i}" for i in range(6)]
+        expected = [list(HS_COLORS[color]) for color in COLORS]
+        for led in led_names:
+            self.hass.set(led, "off", self.attrs)
+            config = {**self.config, "target_led": led}
+            for color in COLORS:
+                source = f"input_boolean.{led.split('.')[1]}_{color}"
+                config[f"{color}_entities"] = [source]
+                self.hass.set(source, "on")
+            self.start(config)
+        await self.wait_calls(42)
+        for led in led_names:
+            calls = [call[2]["hs_color"] for call in self.hass.calls if call[2]["entity_id"] == led]
+            self.assertEqual(calls[:7], expected)
+
+    async def test_diagnostic_reports_duty_pause_and_active_colors(self):
+        self.hass.set("sensor.duty", "80")
+        self.hass.set("binary_sensor.red", "on")
+        c = self.start({**self.config, "duty_sensors": ["sensor.duty"]})
+        await asyncio.sleep(.035)
+        self.assertEqual(c.diagnostic["active_count"], 1)
+        self.assertEqual(c.diagnostic["status"], "duty_cycle_paused")
+        self.assertEqual(self.hass.calls, [])
 
     async def test_no_effect_if_not_supported(self):
         self.hass.set("light.led", "off", {"supported_color_modes": ["hs"]})

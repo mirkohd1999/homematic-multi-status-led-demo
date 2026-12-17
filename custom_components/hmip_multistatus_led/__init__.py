@@ -4,12 +4,15 @@ import asyncio
 from contextlib import suppress
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import entity_registry as er
 
 from .const import COLORS, DOMAIN, HMIP_DOMAIN, TARGET, TARGET_UID
 from .controller import CommandGate, LEDController
+
+PLATFORMS = [Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -34,6 +37,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if any(controller.target == target for controller in controllers.values()):
         raise ConfigEntryError("This LED is already managed")
     controller = LEDController(hass, config, shared["gate"], target_validator)
+    entry.runtime_data = (controller, None)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     controller.start_tracking()
     task = entry.async_create_background_task(hass, controller.run(), f"{DOMAIN}:{target}")
     entry.runtime_data = (controller, task)
@@ -44,6 +49,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controller, task = entry.runtime_data
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     controller.stop_tracking()
     task.cancel()
     with suppress(asyncio.CancelledError):

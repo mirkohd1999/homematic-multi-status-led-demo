@@ -16,7 +16,6 @@
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
           "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
-          "blink_multiple": "Bei mehreren aktiven Farben hardwareseitig blinken",
           "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
           "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
           "red_entities": "Rot – Entitäten (ODER)",
@@ -35,9 +34,8 @@
           "white_state": "Weiß – aktiver Zustand"
         },
         "data_description": {
-          "interval": "Standard 30 s; kurze Zeiten erzeugen mehr Funkverkehr. Gemeinsame Befehlsbegrenzung kann die Dauer verlängern.",
+          "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
           "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
-          "blink_multiple": "Blinkmuster direkt am Gerät, während Home Assistant nur die Farbe wechselt.",
           "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
           "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "green_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
@@ -70,7 +68,6 @@
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
           "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
-          "blink_multiple": "Bei mehreren aktiven Farben hardwareseitig blinken",
           "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
           "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
           "red_entities": "Rot – Entitäten (ODER)",
@@ -89,9 +86,8 @@
           "white_state": "Weiß – aktiver Zustand"
         },
         "data_description": {
-          "interval": "Standard 30 s; kurze Zeiten erzeugen mehr Funkverkehr. Gemeinsame Befehlsbegrenzung kann die Dauer verlängern.",
+          "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
           "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
-          "blink_multiple": "Blinkmuster direkt am Gerät, während Home Assistant nur die Farbe wechselt.",
           "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
           "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "green_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",

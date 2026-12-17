@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
-    BLINK_MULTIPLE, BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES,
+    BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DOMAIN,
     DUTY_LIMIT, DUTY_SENSORS, HMIP_DOMAIN, INTERVAL, MIN_INTERVAL, TARGET,
     UNAVAILABLE_STATES, TARGET_UID,
@@ -55,7 +55,6 @@ def settings_schema(values=None, exclude=()):
         vol.Required(INTERVAL, default=values.get(INTERVAL, DEFAULT_INTERVAL)): numeric(MIN_INTERVAL, 300, "s"),
         vol.Required(BRIGHTNESS, default=values.get(BRIGHTNESS, DEFAULT_BRIGHTNESS)): numeric(1, 100, "%"),
         vol.Required(BLINK_SINGLE, default=values.get(BLINK_SINGLE, False)): selector.BooleanSelector(),
-        vol.Required(BLINK_MULTIPLE, default=values.get(BLINK_MULTIPLE, True)): selector.BooleanSelector(),
         vol.Optional(DUTY_SENSORS, default=values.get(DUTY_SENSORS, [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", multiple=True)
         ),
@@ -79,7 +78,8 @@ def validate_settings(hass, target, values, entry_id=None):
         entities = values.get(key, [])
         if not entities:
             continue
-        if targets.intersection(entities):
+        registry = er.async_get(hass)
+        if targets.intersection(entities) or any((reg := registry.async_get(entity)) and reg.platform == DOMAIN for entity in entities):
             return {key: "managed_led_source"}
         states = wanted_states(values.get(f"{color}_state", "on"))
         if not states or states.intersection(UNAVAILABLE_STATES):

@@ -60,6 +60,12 @@ class Rotation:
             return None
         if self.color not in active:
             return active[0]
+        # Show a newly activated color immediately, then cycle all active colors.
+        # This makes a second signal visible without waiting out the old color.
+        if len(active) > 1 and active != self.previous:
+            newly_active = tuple(item for item in active if item not in self.previous)
+            if newly_active:
+                return newly_active[0]
         if len(active) > 1 and active == self.previous and self.deadline is not None and now >= self.deadline:
             return active[(active.index(self.color) + 1) % len(active)]
         return self.color

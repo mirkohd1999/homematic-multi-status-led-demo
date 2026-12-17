@@ -16,7 +16,6 @@
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
           "blink_single": "Hardware blink for one active color",
-          "blink_multiple": "Hardware blink for multiple active colors",
           "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
           "duty_limit": "Pause at this duty cycle (%)",
           "red_entities": "Red – entities (OR)",
@@ -35,9 +34,8 @@
           "white_state": "White – active state"
         },
         "data_description": {
-          "interval": "Default 30 s. Short intervals increase traffic. Shared rate limiting can extend the actual time.",
+          "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
           "blink_single": "If supported by the LED: native blink, otherwise steady.",
-          "blink_multiple": "Blink locally on the device while Home Assistant changes color.",
           "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
           "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "green_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
@@ -70,7 +68,6 @@
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
           "blink_single": "Hardware blink for one active color",
-          "blink_multiple": "Hardware blink for multiple active colors",
           "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
           "duty_limit": "Pause at this duty cycle (%)",
           "red_entities": "Red – entities (OR)",
@@ -89,9 +86,8 @@
           "white_state": "White – active state"
         },
         "data_description": {
-          "interval": "Default 30 s. Short intervals increase traffic. Shared rate limiting can extend the actual time.",
+          "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
           "blink_single": "If supported by the LED: native blink, otherwise steady.",
-          "blink_multiple": "Blink locally on the device while Home Assistant changes color.",
           "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
           "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "green_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
