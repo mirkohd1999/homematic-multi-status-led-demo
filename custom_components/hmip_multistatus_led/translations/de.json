@@ -1,0 +1,114 @@
+{
+  "title": "Homematic Multi-Status LED (Demo)",
+  "config": {
+    "step": {
+      "user": {
+        "title": "LED auswählen",
+        "description": "Wähle ausschließlich eine Kontroll-LED, nicht den Relaisausgang. Die Liste enthält freie farbfähige Homematic(IP)-Local-Lichter.",
+        "data": {
+          "target_led": "Kontroll-LED"
+        }
+      },
+      "colors": {
+        "title": "LED und Status konfigurieren",
+        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen.",
+        "data": {
+          "interval": "Leuchtdauer je Farbe (Sekunden)",
+          "brightness": "Helligkeit (%)",
+          "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
+          "blink_multiple": "Bei mehreren aktiven Farben hardwareseitig blinken",
+          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
+          "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
+          "red_entities": "Rot – Entitäten (ODER)",
+          "red_state": "Rot – aktiver Zustand",
+          "green_entities": "Grün – Entitäten (ODER)",
+          "green_state": "Grün – aktiver Zustand",
+          "blue_entities": "Blau – Entitäten (ODER)",
+          "blue_state": "Blau – aktiver Zustand",
+          "yellow_entities": "Gelb – Entitäten (ODER)",
+          "yellow_state": "Gelb – aktiver Zustand",
+          "violet_entities": "Violett – Entitäten (ODER)",
+          "violet_state": "Violett – aktiver Zustand",
+          "cyan_entities": "Türkis – Entitäten (ODER)",
+          "cyan_state": "Türkis – aktiver Zustand",
+          "white_entities": "Weiß – Entitäten (ODER)",
+          "white_state": "Weiß – aktiver Zustand"
+        },
+        "data_description": {
+          "interval": "Standard 30 s; kurze Zeiten erzeugen mehr Funkverkehr. Gemeinsame Befehlsbegrenzung kann die Dauer verlängern.",
+          "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
+          "blink_multiple": "Blinkmuster direkt am Gerät, während Home Assistant nur die Farbe wechselt.",
+          "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
+          "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "green_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "blue_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "yellow_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on."
+        }
+      }
+    },
+    "error": {
+      "invalid_led": "Diese Entität ist keine freie farbfähige Homematic(IP)-Local-LED.",
+      "managed_led_source": "Eine von dieser Integration gesteuerte LED darf nicht selbst als Statusquelle dienen.",
+      "invalid_state": "Gib mindestens einen gültigen Zustand an; unknown und unavailable sind nicht erlaubt.",
+      "no_sources": "Wähle mindestens eine Status-Entität.",
+      "invalid_duty_unit": "Der Duty-Cycle-Sensor muss einen Prozentwert liefern."
+    },
+    "abort": {
+      "already_configured": "Diese LED ist bereits eingerichtet.",
+      "no_leds": "Keine freie farbfähige LED gefunden. Prüfe Homematic(IP) Local, freie LED-Entitäten und die CCU3-Verbindung."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "LED und Status konfigurieren",
+        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen.",
+        "data": {
+          "interval": "Leuchtdauer je Farbe (Sekunden)",
+          "brightness": "Helligkeit (%)",
+          "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
+          "blink_multiple": "Bei mehreren aktiven Farben hardwareseitig blinken",
+          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
+          "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
+          "red_entities": "Rot – Entitäten (ODER)",
+          "red_state": "Rot – aktiver Zustand",
+          "green_entities": "Grün – Entitäten (ODER)",
+          "green_state": "Grün – aktiver Zustand",
+          "blue_entities": "Blau – Entitäten (ODER)",
+          "blue_state": "Blau – aktiver Zustand",
+          "yellow_entities": "Gelb – Entitäten (ODER)",
+          "yellow_state": "Gelb – aktiver Zustand",
+          "violet_entities": "Violett – Entitäten (ODER)",
+          "violet_state": "Violett – aktiver Zustand",
+          "cyan_entities": "Türkis – Entitäten (ODER)",
+          "cyan_state": "Türkis – aktiver Zustand",
+          "white_entities": "Weiß – Entitäten (ODER)",
+          "white_state": "Weiß – aktiver Zustand"
+        },
+        "data_description": {
+          "interval": "Standard 30 s; kurze Zeiten erzeugen mehr Funkverkehr. Gemeinsame Befehlsbegrenzung kann die Dauer verlängern.",
+          "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
+          "blink_multiple": "Blinkmuster direkt am Gerät, während Home Assistant nur die Farbe wechselt.",
+          "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
+          "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "green_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "blue_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "yellow_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on."
+        }
+      }
+    },
+    "error": {
+      "invalid_led": "Diese Entität ist keine freie farbfähige Homematic(IP)-Local-LED.",
+      "managed_led_source": "Eine von dieser Integration gesteuerte LED darf nicht selbst als Statusquelle dienen.",
+      "invalid_state": "Gib mindestens einen gültigen Zustand an; unknown und unavailable sind nicht erlaubt.",
+      "no_sources": "Wähle mindestens eine Status-Entität.",
+      "invalid_duty_unit": "Der Duty-Cycle-Sensor muss einen Prozentwert liefern."
+    }
+  }
+}

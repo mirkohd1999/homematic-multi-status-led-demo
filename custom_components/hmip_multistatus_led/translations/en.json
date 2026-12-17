@@ -1,0 +1,114 @@
+{
+  "title": "Homematic Multi-Status LED (Demo)",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose LED",
+        "description": "Select a status LED, not the relay output. Only free color-capable Homematic local lights are listed.",
+        "data": {
+          "target_led": "Status LED"
+        }
+      },
+      "colors": {
+        "title": "Configure LED and statuses",
+        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty.",
+        "data": {
+          "interval": "Time per color (seconds)",
+          "brightness": "Brightness (%)",
+          "blink_single": "Hardware blink for one active color",
+          "blink_multiple": "Hardware blink for multiple active colors",
+          "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
+          "duty_limit": "Pause at this duty cycle (%)",
+          "red_entities": "Red – entities (OR)",
+          "red_state": "Red – active state",
+          "green_entities": "Green – entities (OR)",
+          "green_state": "Green – active state",
+          "blue_entities": "Blue – entities (OR)",
+          "blue_state": "Blue – active state",
+          "yellow_entities": "Yellow – entities (OR)",
+          "yellow_state": "Yellow – active state",
+          "violet_entities": "Violet – entities (OR)",
+          "violet_state": "Violet – active state",
+          "cyan_entities": "Cyan – entities (OR)",
+          "cyan_state": "Cyan – active state",
+          "white_entities": "White – entities (OR)",
+          "white_state": "White – active state"
+        },
+        "data_description": {
+          "interval": "Default 30 s. Short intervals increase traffic. Shared rate limiting can extend the actual time.",
+          "blink_single": "If supported by the LED: native blink, otherwise steady.",
+          "blink_multiple": "Blink locally on the device while Home Assistant changes color.",
+          "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
+          "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "green_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "blue_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "yellow_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on."
+        }
+      }
+    },
+    "error": {
+      "invalid_led": "This is not an available color-capable Homematic local LED.",
+      "managed_led_source": "A managed LED cannot be a status source.",
+      "invalid_state": "Enter at least one valid state; unknown and unavailable are not allowed.",
+      "no_sources": "Choose at least one status entity.",
+      "invalid_duty_unit": "Duty-cycle sensor must report a percentage."
+    },
+    "abort": {
+      "already_configured": "This LED is already configured.",
+      "no_leds": "No free color-capable LED found. Check Homematic(IP) Local, LED entities and CCU connection."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure LED and statuses",
+        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty.",
+        "data": {
+          "interval": "Time per color (seconds)",
+          "brightness": "Brightness (%)",
+          "blink_single": "Hardware blink for one active color",
+          "blink_multiple": "Hardware blink for multiple active colors",
+          "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
+          "duty_limit": "Pause at this duty cycle (%)",
+          "red_entities": "Red – entities (OR)",
+          "red_state": "Red – active state",
+          "green_entities": "Green – entities (OR)",
+          "green_state": "Green – active state",
+          "blue_entities": "Blue – entities (OR)",
+          "blue_state": "Blue – active state",
+          "yellow_entities": "Yellow – entities (OR)",
+          "yellow_state": "Yellow – active state",
+          "violet_entities": "Violet – entities (OR)",
+          "violet_state": "Violet – active state",
+          "cyan_entities": "Cyan – entities (OR)",
+          "cyan_state": "Cyan – active state",
+          "white_entities": "White – entities (OR)",
+          "white_state": "White – active state"
+        },
+        "data_description": {
+          "interval": "Default 30 s. Short intervals increase traffic. Shared rate limiting can extend the actual time.",
+          "blink_single": "If supported by the LED: native blink, otherwise steady.",
+          "blink_multiple": "Blink locally on the device while Home Assistant changes color.",
+          "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
+          "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "green_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "blue_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "yellow_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on."
+        }
+      }
+    },
+    "error": {
+      "invalid_led": "This is not an available color-capable Homematic local LED.",
+      "managed_led_source": "A managed LED cannot be a status source.",
+      "invalid_state": "Enter at least one valid state; unknown and unavailable are not allowed.",
+      "no_sources": "Choose at least one status entity.",
+      "invalid_duty_unit": "Duty-cycle sensor must report a percentage."
+    }
+  }
+}

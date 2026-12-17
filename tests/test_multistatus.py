@@ -1,0 +1,264 @@
+"""Tests for the pure logic and controller against a minimal fake HA adapter.
+
+Run: python -m unittest discover -s tests -v
+No Home Assistant installation required. These are not HA integration tests.
+"""
+
+import asyncio
+import sys
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+# Import the modules without executing the HA integration's __init__.
+package = types.ModuleType("hmip_multistatus_led")
+package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components" / "hmip_multistatus_led")]
+sys.modules["hmip_multistatus_led"] = package
+
+ha = types.ModuleType("homeassistant")
+core = types.ModuleType("homeassistant.core")
+core.callback = lambda f: f
+helpers = types.ModuleType("homeassistant.helpers")
+event = types.ModuleType("homeassistant.helpers.event")
+event.async_track_state_change_event = lambda hass, entities, callback: hass.track(entities, callback)
+sys.modules.update({
+    "homeassistant": ha,
+    "homeassistant.core": core,
+    "homeassistant.helpers": helpers,
+    "homeassistant.helpers.event": event,
+})
+
+from hmip_multistatus_led.const import COLORS
+from hmip_multistatus_led.logic import Rotation, active_colors, duty_is_blocked, effect_for, wanted_states
+from hmip_multistatus_led.controller import CommandGate, LEDController
+
+
+class LogicTest(unittest.TestCase):
+    def test_all_seven_colors(self):
+        config = {f"{c}_entities": [f"binary_sensor.{c}"] for c in COLORS}
+        states = {f"binary_sensor.{c}": "on" for c in COLORS}
+        self.assertEqual(active_colors(config, states), tuple(COLORS))
+
+    def test_none_or_missing(self):
+        self.assertEqual(active_colors({"red_entities": ["binary_sensor.window"]}, {}), ())
+        self.assertEqual(active_colors({"red_entities": ["binary_sensor.window"]}, {"binary_sensor.window": "unavailable"}), ())
+
+    def test_unknown_not_matched(self):
+        self.assertEqual(active_colors({"red_entities": ["sensor.a"], "red_state": "unknown"}, {"sensor.a": "unknown"}), ())
+
+    def test_multiple_entities_and_states(self):
+        config = {"red_entities": ["cover.a", "cover.b"], "red_state": "open|opening", "blue_entities": ["light.a"]}
+        states = {"cover.a": "closed", "cover.b": "opening", "light.a": "on"}
+        self.assertEqual(active_colors(config, states), ("red", "blue"))
+
+    def test_state_parsing(self):
+        self.assertEqual(wanted_states("on | off || "), {"on", "off"})
+
+    def test_rotation_and_wraparound(self):
+        r = Rotation(30)
+        active = tuple(COLORS)
+        for i in range(14):
+            color = r.choose(active, i * 30)
+            self.assertEqual(color, active[i % len(active)])
+            r.commit(active, color, i * 30)
+
+    def test_single_does_not_schedule(self):
+        r = Rotation(30)
+        self.assertEqual(r.choose(("red",), 0), "red")
+        r.commit(("red",), "red", 0)
+        self.assertIsNone(r.deadline)
+        self.assertEqual(r.choose(("red",), 1000), "red")
+
+    def test_active_change_retains_active_color(self):
+        r = Rotation(30)
+        r.commit(("green",), "green", 0)
+        self.assertEqual(r.choose(("red", "green"), 1), "green")
+        r.commit(("red", "green"), "green", 1)
+        self.assertEqual(r.deadline, 31)
+        self.assertEqual(r.choose(("red", "green"), 30), "green")
+        self.assertEqual(r.choose(("red", "green"), 31), "red")
+        self.assertEqual(r.choose(("blue",), 31), "blue")
+        self.assertIsNone(r.choose((), 32))
+
+    def test_native_blink_and_steady(self):
+        effects = ["ON", "BLINKING_SLOW", "BLINKING_FAST"]
+        self.assertEqual(effect_for(effects, True), "BLINKING_SLOW")
+        self.assertEqual(effect_for(effects, False), "ON")
+        self.assertEqual(effect_for(["on"], True), "on")
+        self.assertIsNone(effect_for([], True))
+        self.assertIsNone(effect_for(None, False))
+
+    def test_duty_limit_and_invalid(self):
+        self.assertFalse(duty_is_blocked([], 70))
+        self.assertFalse(duty_is_blocked(["69.9"], 70))
+        for value in ["70", "100", "unavailable", "unknown", "nan", "-1", "101", None]:
+            self.assertTrue(duty_is_blocked([value], 70), value)
+        self.assertTrue(duty_is_blocked(["10", "90"], 70))
+
+
+class FakeState:
+    def __init__(self, value, attrs=None):
+        self.state = value
+        self.attributes = attrs or {}
+
+
+class FakeHA:
+    def __init__(self):
+        self.states = {}
+        self.services = self
+        self.calls = []
+        self.listeners = []
+        self.fail_once = False
+
+    def track(self, entities, callback):
+        pair = (entities, callback)
+        self.listeners.append(pair)
+        return lambda: self.listeners.remove(pair)
+
+    def set(self, entity, value, attrs=None):
+        old = self.states.get(entity)
+        new = FakeState(value, attrs)
+        self.states[entity] = new
+        event = types.SimpleNamespace(data={"entity_id": entity, "old_state": old, "new_state": new})
+        for entities, callback in list(self.listeners):
+            if entity in entities:
+                callback(event)
+
+    async def async_call(self, domain, service, data, blocking):
+        self.calls.append((domain, service, data.copy(), asyncio.get_running_loop().time()))
+        if self.fail_once:
+            self.fail_once = False
+            raise RuntimeError("Simulated CCU failure")
+
+
+class ControllerTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.hass = FakeHA()
+        self.attrs = {"supported_color_modes": ["hs"], "effect_list": ["ON", "BLINKING_SLOW"]}
+        self.hass.set("light.led", "off", self.attrs)
+        self.hass.set("binary_sensor.red", "off")
+        self.hass.set("binary_sensor.blue", "off")
+        self.config = {
+            "target_led": "light.led",
+            "red_entities": ["binary_sensor.red"], "blue_entities": ["binary_sensor.blue"],
+            "interval": 30, "brightness": 42,
+        }
+        self.gate = CommandGate()
+        self.patch = patch("hmip_multistatus_led.controller.GLOBAL_GAP", 0.015)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.tasks = []
+
+    async def asyncTearDown(self):
+        for controller, task in self.tasks:
+            controller.stop_tracking()
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    def start(self, config=None):
+        c = LEDController(self.hass, config or self.config, self.gate)
+        c.rotation.interval = 0.04
+        c.start_tracking()
+        task = asyncio.create_task(c.run())
+        self.tasks.append((c, task))
+        return c
+
+    async def wait_calls(self, count):
+        async with asyncio.timeout(1):
+            while len(self.hass.calls) < count:
+                await asyncio.sleep(.005)
+
+    async def test_no_status_no_radio(self):
+        self.start()
+        await asyncio.sleep(.06)
+        self.assertEqual(self.hass.calls, [])
+
+    async def test_single_steady_then_two_blinking_then_off(self):
+        self.start()
+        self.hass.set("binary_sensor.red", "on")
+        await self.wait_calls(1)
+        self.assertEqual(self.hass.calls[0][2]["rgb_color"], [255, 0, 0])
+        self.assertEqual(self.hass.calls[0][2]["effect"], "ON")
+        await asyncio.sleep(.08)
+        self.assertEqual(len(self.hass.calls), 1)
+        self.hass.set("binary_sensor.blue", "on")
+        await self.wait_calls(3)
+        self.assertEqual(self.hass.calls[1][2]["effect"], "BLINKING_SLOW")
+        self.assertEqual(self.hass.calls[2][2]["rgb_color"], [0, 0, 255])
+        # Fake the HA target's on-state feedback, then turn both sources off.
+        self.hass.set("light.led", "on", self.attrs)
+        self.hass.set("binary_sensor.red", "off")
+        self.hass.set("binary_sensor.blue", "off")
+        await self.wait_calls(4)
+        self.assertEqual(self.hass.calls[3][1], "turn_off")
+        await asyncio.sleep(.08)
+        self.assertEqual(len(self.hass.calls), 4)
+
+    async def test_off_sent_even_if_target_feedback_is_late(self):
+        self.start()
+        self.hass.set("binary_sensor.red", "on")
+        await self.wait_calls(1)
+        # Light still reports off because feedback is delayed.
+        self.hass.set("binary_sensor.red", "off")
+        await self.wait_calls(2)
+        self.assertEqual(self.hass.calls[1][1], "turn_off")
+
+    async def test_duty_pause_and_release(self):
+        self.hass.set("sensor.duty", "90")
+        self.start({**self.config, "duty_sensors": ["sensor.duty"], "duty_limit": 70})
+        self.hass.set("binary_sensor.red", "on")
+        await asyncio.sleep(.07)
+        self.assertFalse(self.hass.calls)
+        self.hass.set("sensor.duty", "63")
+        await self.wait_calls(1)
+        self.assertEqual(self.hass.calls[0][2]["rgb_color"], [255, 0, 0])
+
+    async def test_target_recovery(self):
+        self.hass.set("light.led", "unavailable", self.attrs)
+        self.start()
+        self.hass.set("binary_sensor.red", "on")
+        await asyncio.sleep(.06)
+        self.assertEqual(self.hass.calls, [])
+        self.hass.set("light.led", "off", self.attrs)
+        await self.wait_calls(1)
+        self.assertEqual(self.hass.calls[0][1], "turn_on")
+
+    async def test_command_gate_shared(self):
+        self.hass.set("light.led2", "off", self.attrs)
+        self.start()
+        self.start({**self.config, "target_led": "light.led2"})
+        self.hass.set("binary_sensor.red", "on")
+        await self.wait_calls(2)
+        self.assertGreaterEqual(self.hass.calls[1][3] - self.hass.calls[0][3], .014)
+
+    async def test_skip_stale_command_while_rate_limited(self):
+        self.gate.next_at = asyncio.get_running_loop().time() + .07
+        self.start()
+        self.hass.set("binary_sensor.red", "on")
+        await asyncio.sleep(.015)
+        self.hass.set("binary_sensor.red", "off")
+        await asyncio.sleep(.1)
+        self.assertEqual(self.hass.calls, [])
+
+    async def test_retry_after_error(self):
+        self.hass.fail_once = True
+        with patch("hmip_multistatus_led.controller.RETRY_DELAY", .04):
+            self.start()
+            self.hass.set("binary_sensor.red", "on")
+            await self.wait_calls(2)
+        self.assertGreaterEqual(self.hass.calls[1][3] - self.hass.calls[0][3], .035)
+
+    async def test_no_effect_if_not_supported(self):
+        self.hass.set("light.led", "off", {"supported_color_modes": ["hs"]})
+        self.start()
+        self.hass.set("binary_sensor.red", "on")
+        await self.wait_calls(1)
+        self.assertNotIn("effect", self.hass.calls[0][2])
+
+
+if __name__ == "__main__":
+    unittest.main()

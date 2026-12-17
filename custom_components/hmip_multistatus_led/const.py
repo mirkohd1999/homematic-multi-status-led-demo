@@ -1,0 +1,31 @@
+"""Shared configuration for Homematic Multi-Status LED."""
+
+DOMAIN = "hmip_multistatus_led"
+HMIP_DOMAIN = "homematicip_local"
+TARGET = "target_led"
+TARGET_UID = "target_unique_id"
+INTERVAL = "interval"
+BRIGHTNESS = "brightness"
+BLINK_SINGLE = "blink_single"
+BLINK_MULTIPLE = "blink_multiple"
+DUTY_SENSORS = "duty_sensors"
+DUTY_LIMIT = "duty_limit"
+
+# Fixed palette; order also defines the rotation order. Magenta is Homematic violet.
+COLORS = {
+    "red": (255, 0, 0),
+    "green": (0, 255, 0),
+    "blue": (0, 0, 255),
+    "yellow": (255, 255, 0),
+    "violet": (255, 0, 255),
+    "cyan": (0, 255, 255),
+    "white": (255, 255, 255),
+}
+DEFAULT_INTERVAL = 30
+MIN_INTERVAL = 10
+DEFAULT_BRIGHTNESS = 35
+DEFAULT_DUTY_LIMIT = 70
+GLOBAL_GAP = 5.0
+RETRY_DELAY = 60.0
+COLOR_MODES = {"hs", "rgb", "rgbw", "rgbww", "xy"}
+UNAVAILABLE_STATES = {"unknown", "unavailable"}
