@@ -113,6 +113,18 @@ class FakeHA:
         self.require_off_to_change = False
         self.physical_colors = {}
         self.color_history = []
+        self.native_timer = False
+        self.fail_timer_once = False
+        self.staged_timers = {}
+        self.timer_handles = {}
+
+    def has_service(self, domain, service):
+        return self.native_timer and domain == "homematicip_local" and service == "light_set_on_time"
+
+    def expire(self, target):
+        self.physical_colors[target] = None
+        self.color_history.append((target, None))
+        self.set(target, "off", {**self.states[target].attributes, "hs_color": None})
 
     def track(self, entities, callback):
         pair = (entities, callback)
@@ -133,8 +145,16 @@ class FakeHA:
         if self.fail_once:
             self.fail_once = False
             raise RuntimeError("Simulated CCU failure")
+        target = data["entity_id"]
+        if domain == "homematicip_local":
+            if self.fail_timer_once:
+                self.fail_timer_once = False
+                raise RuntimeError("Timer not supported by this device")
+            self.staged_timers[target] = data["on_time"]
+            return
         if self.require_off_to_change:
-            target = data["entity_id"]
+            if target in self.timer_handles:
+                self.timer_handles.pop(target).cancel()
             previous = self.physical_colors.get(target)
             new_color = tuple(data["hs_color"]) if service == "turn_on" else None
             if previous is not None and new_color is not None and previous != new_color:
@@ -144,6 +164,10 @@ class FakeHA:
             attrs = dict(self.states[target].attributes)
             attrs["hs_color"] = new_color
             self.set(target, "on" if new_color is not None else "off", attrs)
+            if new_color is not None:
+                seconds = self.staged_timers.pop(target, 0)
+                if seconds > 0:
+                    self.timer_handles[target] = asyncio.get_running_loop().call_later(seconds, self.expire, target)
 
 
 class ControllerTest(unittest.IsolatedAsyncioTestCase):
@@ -438,6 +462,86 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(on_colors[:7], [tuple(HS_COLORS[color]) for color in COLORS])
             self.assertEqual(c.diagnostic["active_count"], 0)
             self.assertEqual(c.diagnostic["display_colors"], list(COLORS))
+
+    async def test_fast_timer_rotates_with_no_explicit_off_and_resumes_steady(self):
+        self.hass.require_off_to_change = True
+        self.hass.native_timer = True
+        self.hass.set("binary_sensor.red", "on")
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .26), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .04):
+            c = self.start({**self.config, "reset_between_colors": True})
+            c.async_start_test()
+            await self.wait_calls(8)
+            self.assertEqual(c.diagnostic["speed_mode"], "timer_fast")
+            colors = [color for _, color in self.hass.color_history if color is not None]
+            self.assertEqual(colors[:4], [(0., 100.), (120., 100.), (0., 100.), (120., 100.)])
+            self.assertFalse(any(domain == "light" and action == "turn_off" for domain, action, _, _ in self.hass.calls))
+            await asyncio.sleep(.31)
+            self.assertFalse(c.diagnostic["test_active"])
+            self.assertEqual(self.hass.physical_colors["light.led"], (0., 100.))
+            self.assertEqual(c.diagnostic["speed_mode"], "normal")
+
+    async def test_one_second_timer_pacing_with_real_intervals(self):
+        self.hass.require_off_to_change = True
+        self.hass.native_timer = True
+        with patch("hmip_multistatus_led.controller.GLOBAL_GAP", 5.0):
+            c = self.start({"target_led": "light.led"})
+            c.async_start_test()
+            await self.wait_calls(4)
+            on_calls = [call for call in self.hass.calls if call[:2] == ("light", "turn_on")]
+            self.assertEqual(len(on_calls), 2)
+            elapsed = on_calls[1][3] - on_calls[0][3]
+            self.assertGreaterEqual(elapsed, 1.0)
+            self.assertLess(elapsed, 1.6)
+            self.assertEqual([color for _, color in self.hass.color_history if color is not None],
+                             [(0., 100.), (120., 100.)])
+
+    async def test_timer_service_failure_uses_explicit_off_on(self):
+        self.hass.native_timer = True
+        self.hass.fail_timer_once = True
+        self.hass.require_off_to_change = True
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .24), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .04):
+            c = self.start({"target_led": "light.led"})
+            c.async_start_test()
+            await self.wait_calls(4)
+            self.assertEqual(c.diagnostic["speed_mode"], "compatibility_fast")
+            self.assertEqual([x[1] for x in self.hass.color_history[:3]], [(0., 100.), None, (120., 100.)])
+            self.assertTrue(c.timer_failed)
+
+    async def test_fast_setting_without_sensor_is_throttled(self):
+        self.hass.set("binary_sensor.red", "on")
+        self.hass.set("binary_sensor.blue", "on")
+        c = self.start({**self.config, "interval": 1})
+        await self.wait_calls(1)
+        self.assertEqual(c.diagnostic["speed_mode"], "slow_missing_duty_sensor")
+        self.assertEqual(c.diagnostic["seconds_per_color"], 5)
+
+    async def test_fast_setting_with_sensor_uses_timer(self):
+        self.hass.native_timer = True
+        self.hass.set("sensor.duty", "20")
+        self.hass.set("binary_sensor.red", "on")
+        self.hass.set("binary_sensor.blue", "on")
+        c = self.start({**self.config, "interval": 1, "duty_sensors": ["sensor.duty"]})
+        await self.wait_calls(2)
+        self.assertEqual(c.diagnostic["speed_mode"], "timer_fast")
+        self.assertEqual(c.diagnostic["seconds_per_color"], 1)
+        self.assertEqual(self.hass.calls[0][2]["on_time"], .75)
+        self.hass.set("sensor.duty", "75")
+        await asyncio.sleep(.06)
+        self.assertEqual(c.diagnostic["status"], "duty_cycle_paused")
+
+    async def test_only_one_fast_manual_test_and_shared_cooldown(self):
+        self.hass.set("light.other_led", "off", self.attrs)
+        a = self.start({"target_led": "light.led"})
+        b = self.start({"target_led": "light.other_led"})
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .08), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .04):
+            a.async_start_test()
+            b.async_start_test()
+            self.assertIsNone(b.test_until)
+            self.assertEqual(b.diagnostic["test_message"], "cooldown_or_another_test")
+            await asyncio.sleep(.15)
+            b.async_start_test()
+            self.assertIsNone(b.test_until)
+            self.assertEqual(b.diagnostic["test_message"], "cooldown_or_another_test")
 
     async def test_no_effect_if_not_supported(self):
         self.hass.set("light.led", "off", {"supported_color_modes": ["hs"]})

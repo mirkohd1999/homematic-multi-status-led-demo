@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
-    BLINK_SINGLE, RESET_BETWEEN_COLORS, BRIGHTNESS, COLORS, COLOR_MODES,
+    BLINK_SINGLE, RESET_BETWEEN_COLORS, NATIVE_TIMER, BRIGHTNESS, COLORS, COLOR_MODES,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DOMAIN,
     DUTY_LIMIT, DUTY_SENSORS, HMIP_DOMAIN, INTERVAL, MIN_INTERVAL, TARGET,
     UNAVAILABLE_STATES, TARGET_UID, TEST_ONLY,
@@ -56,6 +56,7 @@ def settings_schema(values=None, exclude=()):
         vol.Required(BRIGHTNESS, default=values.get(BRIGHTNESS, DEFAULT_BRIGHTNESS)): numeric(1, 100, "%"),
         vol.Required(BLINK_SINGLE, default=values.get(BLINK_SINGLE, False)): selector.BooleanSelector(),
         vol.Required(RESET_BETWEEN_COLORS, default=values.get(RESET_BETWEEN_COLORS, True)): selector.BooleanSelector(),
+        vol.Required(NATIVE_TIMER, default=values.get(NATIVE_TIMER, True)): selector.BooleanSelector(),
         vol.Optional(DUTY_SENSORS, default=values.get(DUTY_SENSORS, [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", multiple=True)
         ),

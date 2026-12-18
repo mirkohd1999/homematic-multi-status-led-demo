@@ -10,7 +10,7 @@ from .const import (
     BLINK_SINGLE, RESET_BETWEEN_COLORS, TEST_INTERVAL, TEST_TIMEOUT, FULL_TEST_TIMEOUT, BRIGHTNESS, COLORS, COLOR_MODES, HS_COLORS,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DUTY_LIMIT,
     DUTY_SENSORS, GLOBAL_GAP, INTERVAL, MIN_INTERVAL, RETRY_DELAY, TARGET,
-    UNAVAILABLE_STATES,
+    UNAVAILABLE_STATES, FAST_GAP, SLOW_INTERVAL, TEST_COOLDOWN, HMIP_DOMAIN, TIMER_SERVICE, NATIVE_TIMER,
 )
 from .logic import Rotation, active_colors, duty_is_blocked, effect_for
 
@@ -24,14 +24,31 @@ class CommandGate:
     def __init__(self):
         self.lock = asyncio.Lock()
         self.next_at = 0.0
+        self.last_at = -float("inf")
+        self.test_owner = None
+        self.next_test_at = 0.0
 
-    async def wait(self):
-        delay = self.next_at - asyncio.get_running_loop().time()
+    def begin_test(self, owner):
+        now = asyncio.get_running_loop().time()
+        if self.test_owner is not None or now < self.next_test_at:
+            return False
+        self.test_owner = owner
+        self.next_test_at = now + TEST_COOLDOWN
+        return True
+
+    def end_test(self, owner):
+        if self.test_owner is owner:
+            self.test_owner = None
+
+    async def wait(self, gap=None):
+        gap = GLOBAL_GAP if gap is None else gap
+        delay = max(self.next_at, self.last_at + gap) - asyncio.get_running_loop().time()
         if delay > 0:
             await asyncio.sleep(delay)
 
-    def mark(self):
-        self.next_at = asyncio.get_running_loop().time() + GLOBAL_GAP
+    def mark(self, gap=None):
+        self.last_at = asyncio.get_running_loop().time()
+        self.next_at = self.last_at + (GLOBAL_GAP if gap is None else gap)
 
 
 class LEDController:
@@ -46,7 +63,11 @@ class LEDController:
         }
         self.duty_sensors = config.get(DUTY_SENSORS, [])
         self.wake = asyncio.Event()
-        self.rotation = Rotation(max(MIN_INTERVAL, float(config.get(INTERVAL, DEFAULT_INTERVAL))))
+        self.requested_interval = max(MIN_INTERVAL, float(config.get(INTERVAL, DEFAULT_INTERVAL)))
+        self.rotation = Rotation(self.requested_interval)
+        self.timer_failed = False
+        self.timer_armed = False
+        self.pulse_until = 0.0
         self.sent = _NOT_SENT
         self.in_dark_pause = False
         self.test_until = None
@@ -73,6 +94,9 @@ class LEDController:
             "reported_effect": None,
             "source_states": {},
             "seconds_per_color": self.rotation.interval,
+            "requested_seconds_per_color": self.requested_interval,
+            "speed_mode": "normal",
+            "test_message": None,
             "last_error": None,
             "last_sent_action": None,
             "test_active": False,
@@ -141,6 +165,7 @@ class LEDController:
 
     @callback
     def stop_tracking(self):
+        self.gate.end_test(self)
         if self.unsubscribe:
             self.unsubscribe()
             self.unsubscribe = None
@@ -153,23 +178,27 @@ class LEDController:
         self.test_colors = tuple(color for color in COLORS if color in colors)
         if len(self.test_colors) < 2:
             return
+        if not self.gate.begin_test(self):
+            self._publish(test_message="cooldown_or_another_test")
+            return
         duration = FULL_TEST_TIMEOUT if len(self.test_colors) > 2 else TEST_TIMEOUT
         self.test_until = asyncio.get_running_loop().time() + duration
         self.test_rotation = Rotation(TEST_INTERVAL)
         self.test_changed_led = False
         self.test_generation += 1
-        self._publish(test_active=True)
+        self._publish(test_active=True, test_message=None)
         self.wake.set()
 
     @callback
     def _finish_test(self):
+        self.gate.end_test(self)
         self.test_until = None
         self.test_rotation = None
         self.test_colors = ()
         self.test_cleanup_pending = self.test_changed_led and not self.sources
         self.test_generation += 1
         self.rotation = Rotation(self.rotation.interval)
-        self._publish(test_active=False)
+        self._publish(test_active=False, test_message="finished")
 
     def _actual_active(self):
         source_states = {
@@ -206,6 +235,21 @@ class LEDController:
             return state.state == "on"
         old_color = self.sent[0]
         return old_color is not None and old_color != color
+
+    def _has_timer(self):
+        return (
+            self.config.get(NATIVE_TIMER, True)
+            and not self.timer_failed
+            and self.hass.services.has_service(HMIP_DOMAIN, TIMER_SERVICE)
+        )
+
+    async def _set_timer(self, seconds):
+        # Homematic(IP) Local stages the timer for the next light.turn_on.
+        await self.hass.services.async_call(
+            HMIP_DOMAIN, TIMER_SERVICE,
+            {"entity_id": self.target, "on_time": seconds}, blocking=True,
+        )
+        self.timer_armed = seconds > 0
 
     async def run(self):
         loop = asyncio.get_running_loop()
@@ -262,10 +306,24 @@ class LEDController:
                 await self._wait(self.retry_at - now)
                 continue
 
+            # A short manual test may run without a duty sensor. For continuous
+            # fast rotation a configured, valid duty sensor is mandatory.
+            fast_requested = self.requested_interval < SLOW_INTERVAL
+            fast_allowed = testing or (fast_requested and bool(self.duty_sensors))
+            fast = fast_allowed and len(active) > 1
+            if not testing and fast_requested:
+                rotation.interval = self.requested_interval if fast_allowed else max(SLOW_INTERVAL, self.requested_interval)
+            timed = fast and len(active) > 1 and self._has_timer()
+            gap = min(FAST_GAP, GLOBAL_GAP) if fast_allowed else GLOBAL_GAP
+            mode = (
+                ("timer_fast" if timed else "compatibility_fast" if self.config.get(RESET_BETWEEN_COLORS, True) else "direct_fast")
+                if fast else "slow_missing_duty_sensor" if fast_requested and len(active) > 1 and not self.duty_sensors else "normal"
+            )
+            self._publish(speed_mode=mode, seconds_per_color=rotation.interval)
             color = rotation.choose(active, now)
             blink = len(active) == 1 and self.config.get(BLINK_SINGLE, False)
             effect = effect_for(state.attributes.get("effect_list"), bool(blink)) if color else None
-            signature = (color, effect)
+            signature = (color, effect, timed)
             self._publish(requested_color=color, status="running")
             if signature != self.sent:
                 # The physical LED is already off; no need to send an off command at startup.
@@ -276,7 +334,7 @@ class LEDController:
                     try:
                         self._publish(status="waiting_for_command")
                         async with self.gate.lock:
-                            await self.gate.wait()
+                            await self.gate.wait(gap)
                             fresh = self.hass.states.get(self.target)
                             # Re-evaluate the *matched colors*, not any state event.
                             # Frequent sensor updates that don't change the active set
@@ -291,6 +349,14 @@ class LEDController:
                             if fresh_effect != effect:
                                 continue
                             reset = self._needs_off(color, fresh)
+                            # Once the preceding timed pulse has expired, no
+                            # separate OFF transmission is needed. The first
+                            # pulse may still require an explicit OFF if the
+                            # LED was previously held on.
+                            if timed and self.sent is not _NOT_SENT and self.sent[2] and loop.time() >= self.pulse_until:
+                                reset = False
+                            # If a new color arrives mid-pulse, the shared
+                            # gate still waits at least FAST_GAP before sending.
                             command_color = None if reset else color
                             command_effect = None if reset else effect
                             data = {"entity_id": self.target}
@@ -303,11 +369,27 @@ class LEDController:
                                     data["effect"] = command_effect
                             _LOGGER.debug("LED %s: active=%s action=%s requested=%s effect=%s test=%s",
                                           self.target, active, service, command_color, command_effect, testing)
+                            command_timed = timed and command_color is not None
+                            if command_timed:
+                                try:
+                                    # Leave a short dark interval to re-arm the
+                                    # fixed-color LED in its own firmware.
+                                    pulse = max(0.01, rotation.interval * 0.75)
+                                    await self._set_timer(pulse)
+                                except Exception as err:
+                                    self.timer_failed = True
+                                    self._publish(last_error=f"timer: {type(err).__name__}")
+                                    _LOGGER.warning("Native LED timer unavailable for %s; using compatibility mode", self.target)
+                                    continue
+                            elif self.timer_armed:
+                                # Never leak a staged timer into a steady color.
+                                await self._set_timer(0)
                             try:
                                 await self.hass.services.async_call("light", service, data, blocking=True)
                             finally:
-                                self.gate.mark()
-                        self.sent = (command_color, command_effect)
+                                self.gate.mark(gap)
+                        self.sent = (command_color, command_effect, command_timed)
+                        self.pulse_until = loop.time() + pulse if command_timed else 0.0
                         if testing:
                             self.test_changed_led = True
                         self.in_dark_pause = reset

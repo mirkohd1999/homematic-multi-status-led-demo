@@ -20,7 +20,7 @@
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
           "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
-          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
+          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (in %; Pflicht für Dauer-Schnellmodus)",
           "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
           "red_entities": "Rot – Entitäten (ODER)",
           "red_state": "Rot – aktiver Zustand",
@@ -36,10 +36,11 @@
           "cyan_state": "Türkis – aktiver Zustand",
           "white_entities": "Weiß – Entitäten (ODER)",
           "white_state": "Weiß – aktiver Zustand",
-          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten"
+          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten",
+          "native_timer": "Gerätetimer für Schnellmodus nutzen"
         },
         "data_description": {
-          "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
+          "interval": "1–300 s, Standard 10 s. Unter 5 s nur mit Duty-Cycle-Sensor; Testknöpfe laufen kurz auch ohne Sensor. Funklaufzeit und weitere LEDs verlangsamen den Wechsel.",
           "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
           "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
           "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
@@ -49,7 +50,8 @@
           "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
-          "reset_between_colors": "Standard an. Verwendet einen zusätzlichen Ausschaltbefehl und respektiert die gemeinsame Funkbegrenzung. Ausschalten, wenn direkte Farbwechsel zuverlässig funktionieren."
+          "reset_between_colors": "Standardmäßig an. Schaltet vor dem Farbwechsel aus, außer bei abgelaufenem Gerätetimer. Nur deaktivieren, wenn direkte Farbwechsel funktionieren.",
+          "native_timer": "Experimentell: LED schaltet sich selbst aus; bei Problemen deaktivieren. Dann explizit aus/ein."
         }
       }
     },
@@ -74,7 +76,7 @@
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
           "blink_single": "Bei einer aktiven Farbe hardwareseitig blinken",
-          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (optional, in %)",
+          "duty_sensors": "Duty-Cycle-Sensoren der CCU3 (in %; Pflicht für Dauer-Schnellmodus)",
           "duty_limit": "Ab diesem Duty Cycle pausieren (%)",
           "red_entities": "Rot – Entitäten (ODER)",
           "red_state": "Rot – aktiver Zustand",
@@ -90,10 +92,11 @@
           "cyan_state": "Türkis – aktiver Zustand",
           "white_entities": "Weiß – Entitäten (ODER)",
           "white_state": "Weiß – aktiver Zustand",
-          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten"
+          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten",
+          "native_timer": "Gerätetimer für Schnellmodus nutzen"
         },
         "data_description": {
-          "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
+          "interval": "1–300 s, Standard 10 s. Unter 5 s nur mit Duty-Cycle-Sensor; Testknöpfe laufen kurz auch ohne Sensor. Funklaufzeit und weitere LEDs verlangsamen den Wechsel.",
           "blink_single": "Wenn vom LED-Kanal angeboten: natives Blinkmuster; ansonsten dauerhaft an.",
           "duty_sensors": "Wähle die Duty-Cycle-Sensoren deiner Funkzentrale. Ungültige/nicht verfügbare Werte pausieren die LED-Steuerung ebenfalls.",
           "red_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
@@ -103,7 +106,8 @@
           "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
-          "reset_between_colors": "Standard an. Verwendet einen zusätzlichen Ausschaltbefehl und respektiert die gemeinsame Funkbegrenzung. Ausschalten, wenn direkte Farbwechsel zuverlässig funktionieren."
+          "reset_between_colors": "Standardmäßig an. Schaltet vor dem Farbwechsel aus, außer bei abgelaufenem Gerätetimer. Nur deaktivieren, wenn direkte Farbwechsel funktionieren.",
+          "native_timer": "Experimentell: LED schaltet sich selbst aus; bei Problemen deaktivieren. Dann explizit aus/ein."
         }
       }
     },

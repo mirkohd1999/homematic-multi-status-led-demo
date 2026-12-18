@@ -1,4 +1,4 @@
-# Homematic Multi-Status LED – DEMO v0.1.2
+# Homematic Multi-Status LED – DEMO v0.1.3
 
 > **Öffentlicher Entwicklungsstand / Proof of Concept.** Die Software wurde
 > mit simulierten Tests geprüft, aber noch nicht an einer realen CCU3 bzw.
@@ -46,22 +46,33 @@ Das Repository enthält HACS-Metadaten als Vorbereitung für die spätere
 Veröffentlichung. Es ist **keine offizielle HACS-Integration** und es gibt
 keinen regulären Release. In dieser Demo ist die manuelle Installation vorgesehen.
 
-## Sofortiger LED-Test ohne Status-Entitäten (neu in v0.1.2)
+## Sofortiger LED-Schnelltest ohne Status-Entitäten (v0.1.3)
 
 1. Integration hinzufügen, eine Kontroll-LED auswählen und **Nur LED testen
    (ohne Statuszuordnung)** aktivieren. Wenn die LED bereits eingerichtet ist,
    verwende den vorhandenen Eintrag.
 2. Unter Einstellungen → Geräte & Dienste → Homematic Multi-Status LED (Demo)
    → Entitäten den passenden Testknopf auswählen (Diagnose-Entitäten).
-3. **Farbtest Rot Grün** drücken. Die LED durchläuft etwa 45 Sekunden lang
-   Rot → Aus → Grün → Aus → Rot … unabhängig von der Statuszuordnung.
-   Alternativ **Farbtest alle 7 Farben** für bis zu 100 Sekunden drücken.
+3. **Farbtest Rot Grün** drücken. Der Test läuft bis zu 12 Sekunden lang.
+   Ziel ist Rot → Grün → Rot → Grün im Sekundentakt, mit einer kurzen Dunkelpause.
+   Alternativ **Farbtest alle 7 Farben** für bis zu 24 Sekunden drücken.
+   Die Testgeschwindigkeit ist unabhängig vom normalen Farbintervall.
 4. Der Test endet automatisch. Ein reiner Testeintrag steuert die LED erst nach
    einem bewussten Tastendruck und schaltet sie anschließend aus, sofern der
    Duty-Cycle-Schutz und die Verbindung es erlauben. Ein bestehender Eintrag
    stellt danach wieder seine Statusanzeige her.
-5. Die 5-Sekunden-Befehlsbegrenzung gilt auch beim Test. Teste zunächst nur eine
-   LED, während andere LED-Einträge nicht rotieren.
+5. Nur ein Schnelltest gleichzeitig; zwischen Teststarts liegt eine Wartezeit
+   von 60 Sekunden. Teste zunächst nur eine LED, während andere LED-Einträge
+   nicht rotieren. Die gemeinsame Befehlsbegrenzung beträgt im Schnelltest
+   mindestens eine Sekunde nach Abschluss jedes Lichtbefehls.
+6. Der Test nutzt experimentell den Gerätetimer, wenn die Aktion
+   `homematicip_local.light_set_on_time` verfügbar ist. Bei einer Sekunde
+   Farbintervall sind 0,75 s Leuchtdauer und 0,25 s Dunkelpause vorgesehen.
+   Bei fehlender/nicht nutzbarer Timer-Aktion wird auf normale Aus-/Ein-Befehle
+   zurückgefallen (ca. zwei Sekunden pro Farbwechsel plus Funklaufzeiten).
+   Falls der Timer zwar akzeptiert wird, die LED aber nicht richtig wechselt,
+   in den LED-Optionen **Gerätetimer für Schnellmodus nutzen** deaktivieren,
+   den Kompatibilitätsmodus aktiviert lassen und erneut testen.
 
 Wenn Rot/Grün jetzt wechseln, funktioniert die physische Farbsteuerung über HA.
 Zeigt die LED auch beim Test nur eine Farbe, ist der Fehler von den
@@ -109,8 +120,9 @@ dürfen wartende Farbbefehle nicht mehr unnötig abbrechen.
 - Keine Farbe aktiv: LED aus.
 - Eine Farbe aktiv: Dauerlicht (Standard), optional natives Blinken.
 - Mehrere Farben aktiv: zyklisch durch die aktiven Farben. Im
-  Kompatibilitätsmodus liegt zwischen den Farben eine Dunkelpause von mindestens
-  fünf Sekunden; im direkten Modus entfällt sie. Natives Blinken ist nur
+  normalen Kompatibilitätsmodus liegt eine längere Dunkelpause zwischen den
+  Farben. Im schnellen Timer-Modus entfällt der zusätzliche Ausschaltbefehl:
+  das Gerät soll die LED selbst ausschalten. Natives Blinken ist nur
   bei einem einzigen aktiven Status optional verfügbar.
 - Die Reihenfolge ist Rot, Grün, Blau, Gelb, Violett, Türkis, Weiß.
 - Eine neu hinzukommende Farbe wird als Nächstes angezeigt; entfällt die
@@ -132,24 +144,34 @@ einer anderen Automation oder einem Sammel-LED-Kanal.
 
 ## Funkverkehr / Duty Cycle
 
-- Zeit je Farbe: Standard 10 Sekunden, einstellbar 5–300 Sekunden. 5 Sekunden nur für kurze Tests einer einzelnen LED; bestehende Einträge behalten ihren bisherigen Wert.
+- Zeit je Farbe: Standard 10 Sekunden, einstellbar 1–300 Sekunden. Bei
+  bestehenden Einträgen bleibt der bisherige Wert erhalten. Unter 5 Sekunden
+  läuft die dauerhafte Rotation nur mit mindestens einem ausgewählten,
+  gültigen CCU3-Duty-Cycle-Sensor. Ohne Sensor gilt weiter die langsamere
+  Befehlsbegrenzung (mindestens 5 s).
+- Schnellmodus: **1 Sekunde** in den LED-Optionen einstellen und
+  **Gerätetimer für Schnellmodus nutzen** aktivieren. Wenn unterstützt, setzt
+  Homematic(IP) Local die Einschaltdauer für die nächste Farbe vor dem
+  Einschalten. Die LED soll nach dem Puls selbst erlöschen. Die nächste Farbe
+  folgt mit nur einem neuen Lichtbefehl. Bei deaktiviertem/nicht verfügbarem
+  Timer wird die zuvor funktionierende Aus-/Ein-Methode benutzt.
 - Helligkeit: Standard 35 %, einstellbar 1–100 %.
-- Die Integration teilt sich zwischen allen eingerichteten LEDs ein
-  Befehls-Limit von mindestens fünf Sekunden nach Abschluss eines Lichtbefehls.
-  Andere Homematic-Integrationen bzw. Automationen werden davon nicht begrenzt.
-  Wenn alle sechs LEDs rotieren, kann der Abstand pro LED deutlich größer werden
-  (bei gleichzeitig fälligen Befehlen und sechs LEDs mindestens ungefähr 30
-  Sekunden pro Runde plus Übertragungszeiten im direkten Modus). Im
-  Aus-/Ein-Kompatibilitätsmodus werden zusätzliche Ausschaltbefehle gesendet;
-  bei sechs gleichzeitig rotierenden LEDs kann eine Runde ungefähr 60 Sekunden
-  oder länger dauern. Das ist beabsichtigt. Beginne mit einer LED; wenn der
-  direkte Modus funktioniert, verwende ihn zur Reduktion des Funkverkehrs.
-- Optional (empfohlen): den CCU3-Duty-Cycle-Sensor in Prozent auswählen.
-  Ab 70 % (einstellbar) oder bei nicht verfügbarem/ungültigem Sensor werden
-  alle Befehle dieses LED-Eintrags pausiert. Das Display bleibt dann
-  möglicherweise auf seinem letzten Wert stehen. Nach Entlastung wird die
-  Steuerung automatisch fortgesetzt. Wähle den Sensor bei jedem LED-Eintrag,
-  der geschützt werden soll.
+- Die Integration teilt sich zwischen allen eingerichteten LEDs eine
+  Befehlsbegrenzung: mindestens eine Sekunde im Schnellmodus und mindestens
+  fünf Sekunden bei normalen Befehlen. Wartezeiten zählen ab Abschluss des
+  letzten Lichtbefehls. Eine Sekunde ist daher das Ziel für eine einzelne
+  LED, keine garantierte tatsächliche Wechselzeit. Lichtbefehle anderer
+  Automationen sind davon nicht begrenzt. Bei sechs gleichzeitig rotierenden
+  LEDs dauert eine Runde entsprechend länger; im expliziten Aus-/Ein-Modus
+  werden doppelt so viele Lichtbefehle benötigt.
+- Duty-Cycle-Sensor: für den Schnellmodus dauerhaft erforderlich, sonst
+  empfohlen. Ab 70 % (einstellbar) oder bei nicht verfügbarem/ungültigem Sensor
+  werden alle Befehle dieses LED-Eintrags pausiert. Das Display bleibt dann
+  möglicherweise auf seinem letzten Wert stehen oder erlischt beim Timer.
+  Nach Entlastung wird die Steuerung fortgesetzt. Wähle den Sensor bei jedem
+  LED-Eintrag, der geschützt werden soll. Der kurze manuelle Test ist auch
+  ohne Sensor möglich, aber nicht mit einem ausgewählten ungültigen oder
+  über dem Grenzwert liegenden Sensor.
 - Bei einem Servicefehler: frühestens nach 60 Sekunden erneut versuchen.
 - Beginn zunächst mit einer einzelnen LED und längeren Haltedauern. Beobachte
   den Duty Cycle der CCU3; bei steigender Auslastung Wechsel verlangsamen,
@@ -186,16 +208,17 @@ keine sicherheitskritische Alarmierung.
    Duty Cycle Wechselintervall erhöhen oder LED-Steuerung pausieren.
 5. Erst danach weitere LEDs einrichten.
 
-## Update von Demo v0.1.0 oder v0.1.1
+## Update auf Demo v0.1.3
 
 1. Neueste Dateien herunterladen und den vorhandenen Integrationsordner
    unter `custom_components/hmip_multistatus_led` damit ersetzen.
 2. HA neu starten. Die vorhandenen Konfigurationseinträge bleiben erhalten.
-3. In den Optionen der zu testenden LED die Haltedauer auf 10 Sekunden setzen.
-   Der neue Kompatibilitätsmodus ist standardmäßig aktiviert; die alte Option
-   zur Hardware-Blinkfunktion bei mehreren Farben entfällt.
-4. Den neuen **Farbtest Rot Grün** drücken. Erst wenn die Farben richtig
-   wechseln, zwei unterschiedliche Farben mit Status-Entitäten testen.
+3. **Farbtest Rot Grün** drücken. Er läuft jetzt automatisch mit dem kurzen
+   Testintervall. Wenn die Farbe nicht wechselt, in den Optionen den
+   Gerätetimer deaktivieren und den Test nach der Wartezeit erneut ausführen.
+4. Für schnellere dauerhafte Statuswechsel in den LED-Optionen
+   **Leuchtdauer je Farbe: 1 s** und den **Duty-Cycle-Sensor** der CCU3 auswählen.
+   Zunächst eine einzige LED testen; bei hohem Duty Cycle das Tempo reduzieren.
 
 ## Diagnose: Die LED zeigt nur eine Farbe
 
@@ -207,6 +230,11 @@ als aktiv erkennt. Zu seinen Attributen gehören:
 - `active_colors`: alle aktiven Farben aus tatsächlichen Statusquellen.
 - `display_colors`: die momentan zu durchlaufenden Farben, einschließlich Test.
 - `test_active`: ist ein manueller Farbtest aktiv?
+- `test_message`: Test beendet oder Wartezeit aufgrund eines anderen Tests.
+- `speed_mode`: `timer_fast`, `compatibility_fast`, `direct_fast`,
+  `slow_missing_duty_sensor` oder `normal`.
+- `requested_seconds_per_color`, `seconds_per_color`: konfiguriertes und
+  tatsächlich für die Rotation eingeplantes Intervall (ohne Funkwartezeit).
 - `last_sent_action`: zuletzt angeforderte Lichtaktion (turn_on/turn_off).
 - `source_states`: interne Zustände der zugeordneten HA-Entitäten.
 - `requested_color`: die als Nächstes angeforderte Farbe.
@@ -232,8 +260,10 @@ Einzelstatus, direkte und Aus-/Ein-Rot-Grün-Farbwechsel, sechs unabhängige
 LEDs mit je sieben Farben (42 Farbsignale), Testmodus ohne Statusquellen,
 Testende, Duty-Cycle-Schutz, Befehlsbegrenzung sowie Ausfall, Wiederanlauf und
 Fehlerwiederholungen mit einer simulierten Home-Assistant-Schnittstelle.
-31 Tests wurden in der Entwicklung erfolgreich ausgeführt; ein simulierter
+37 Tests wurden in der Entwicklung erfolgreich ausgeführt; ein simulierter
 LED-Treiber ignoriert absichtlich Farbwechsel im eingeschalteten Zustand.
+Zusätzliche Tests prüfen den simulierten Gerätetimer, das Zurücksetzen
+auf Dauerlicht, den Timer-Ausfall und die gemeinsame Test-Wartezeit.
 
 Teste beispielsweise nach dem Entpacken:
 ```sh
@@ -241,7 +271,8 @@ python -m unittest discover -s tests -v
 ```
 
 Nicht geprüft: Installation in einer echten Home-Assistant-/CCU3-Umgebung,
-die reale Farbzuordnung und das echte Effektverhalten dieser Gerätefirmware.
+die reale Farbzuordnung, die Timer-Auflösung sowie die tatsächliche
+Geschwindigkeit und das echte Effektverhalten dieser Gerätefirmware.
 Auch die grafische Konfiguration ist noch nicht live gerendert worden.
 Bitte als frühe Beta-Version behandeln.
 
@@ -250,5 +281,6 @@ Bitte als frühe Beta-Version behandeln.
 - Hersteller: https://homematic-ip.com/de/produkt/wandtaster-6-fach-230-v
 - Homematic(IP) Local: https://github.com/SukramJ/homematicip_local
 - aiohomematic Changelog (2026.1.53): https://sukramj.dev/aiohomematic/changelog/
+- Homematic(IP) Local Aktionen (Einschaltzeit): https://sukramj.dev/homematicip_local/de/features/homeassistant_actions/
 - HA-Licht-Aktion: https://www.home-assistant.io/actions/light.turn_on/
 - HA-Options-Flow: https://contributors.home-assistant.io/core/integrations/options-flow/

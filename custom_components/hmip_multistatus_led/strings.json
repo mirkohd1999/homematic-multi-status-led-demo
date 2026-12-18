@@ -20,7 +20,7 @@
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
           "blink_single": "Hardware blink for one active color",
-          "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
+          "duty_sensors": "CCU duty-cycle sensors (percent; needed for continuous fast mode)",
           "duty_limit": "Pause at this duty cycle (%)",
           "red_entities": "Red – entities (OR)",
           "red_state": "Red – active state",
@@ -36,10 +36,11 @@
           "cyan_state": "Cyan – active state",
           "white_entities": "White – entities (OR)",
           "white_state": "White – active state",
-          "reset_between_colors": "Compatibility mode: switch off before changing color"
+          "reset_between_colors": "Compatibility mode: switch off before changing color",
+          "native_timer": "Use device timer for fast mode"
         },
         "data_description": {
-          "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
+          "interval": "1–300 s, default 10 s. Under 5 s requires a duty-cycle sensor outside short manual tests. Radio latency and other LEDs may slow rotation.",
           "blink_single": "If supported by the LED: native blink, otherwise steady.",
           "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
           "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
@@ -49,7 +50,8 @@
           "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
-          "reset_between_colors": "Enabled by default. Sends an additional off command subject to shared rate limiting. Disable if direct color changes work reliably."
+          "reset_between_colors": "Enabled by default. Switches off before changing color except after a timed pulse. Disable only if direct color changes work.",
+          "native_timer": "Experimental: the LED switches itself off; disable if it does not work, for explicit off/on."
         }
       }
     },
@@ -74,7 +76,7 @@
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
           "blink_single": "Hardware blink for one active color",
-          "duty_sensors": "CCU duty-cycle sensors (optional, percent)",
+          "duty_sensors": "CCU duty-cycle sensors (percent; needed for continuous fast mode)",
           "duty_limit": "Pause at this duty cycle (%)",
           "red_entities": "Red – entities (OR)",
           "red_state": "Red – active state",
@@ -90,10 +92,11 @@
           "cyan_state": "Cyan – active state",
           "white_entities": "White – entities (OR)",
           "white_state": "White – active state",
-          "reset_between_colors": "Compatibility mode: switch off before changing color"
+          "reset_between_colors": "Compatibility mode: switch off before changing color",
+          "native_timer": "Use device timer for fast mode"
         },
         "data_description": {
-          "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
+          "interval": "1–300 s, default 10 s. Under 5 s requires a duty-cycle sensor outside short manual tests. Radio latency and other LEDs may slow rotation.",
           "blink_single": "If supported by the LED: native blink, otherwise steady.",
           "duty_sensors": "Choose your radio controller duty-cycle sensors. Invalid/unavailable readings pause control as well.",
           "red_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
@@ -103,7 +106,8 @@
           "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
-          "reset_between_colors": "Enabled by default. Sends an additional off command subject to shared rate limiting. Disable if direct color changes work reliably."
+          "reset_between_colors": "Enabled by default. Switches off before changing color except after a timed pulse. Disable only if direct color changes work.",
+          "native_timer": "Experimental: the LED switches itself off; disable if it does not work, for explicit off/on."
         }
       }
     },
