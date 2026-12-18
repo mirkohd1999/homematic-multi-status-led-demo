@@ -110,6 +110,9 @@ class FakeHA:
         self.calls = []
         self.listeners = []
         self.fail_once = False
+        self.require_off_to_change = False
+        self.physical_colors = {}
+        self.color_history = []
 
     def track(self, entities, callback):
         pair = (entities, callback)
@@ -130,6 +133,17 @@ class FakeHA:
         if self.fail_once:
             self.fail_once = False
             raise RuntimeError("Simulated CCU failure")
+        if self.require_off_to_change:
+            target = data["entity_id"]
+            previous = self.physical_colors.get(target)
+            new_color = tuple(data["hs_color"]) if service == "turn_on" else None
+            if previous is not None and new_color is not None and previous != new_color:
+                return  # Simulate a device that ignores color changes while on.
+            self.physical_colors[target] = new_color
+            self.color_history.append((target, new_color))
+            attrs = dict(self.states[target].attributes)
+            attrs["hs_color"] = new_color
+            self.set(target, "on" if new_color is not None else "off", attrs)
 
 
 class ControllerTest(unittest.IsolatedAsyncioTestCase):
@@ -142,7 +156,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.config = {
             "target_led": "light.led",
             "red_entities": ["binary_sensor.red"], "blue_entities": ["binary_sensor.blue"],
-            "interval": 30, "brightness": 42,
+            "interval": 30, "brightness": 42, "reset_between_colors": False,
         }
         self.gate = CommandGate()
         self.patch = patch("hmip_multistatus_led.controller.GLOBAL_GAP", 0.015)
@@ -295,6 +309,135 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.diagnostic["active_count"], 1)
         self.assertEqual(c.diagnostic["status"], "duty_cycle_paused")
         self.assertEqual(self.hass.calls, [])
+
+    async def test_compatibility_rotation_on_device_that_requires_off(self):
+        self.hass.require_off_to_change = True
+        self.hass.set("binary_sensor.green", "on")
+        self.hass.set("binary_sensor.red", "on")
+        c = self.start({
+            **self.config, "green_entities": ["binary_sensor.green"],
+            "reset_between_colors": True,
+        })
+        await self.wait_calls(5)
+        self.assertEqual(
+            [x[1] for x in self.hass.color_history[:5]],
+            [(0.0, 100.0), None, (120.0, 100.0), None, (0.0, 100.0)],
+        )
+        self.assertEqual(c.diagnostic["active_count"], 2)
+
+    async def test_existing_entries_default_to_compatibility_rotation(self):
+        config = {**self.config}
+        config.pop("reset_between_colors")
+        self.hass.set("binary_sensor.red", "on")
+        self.hass.set("binary_sensor.blue", "on")
+        self.start(config)
+        await self.wait_calls(3)
+        self.assertEqual([x[1] for x in self.hass.calls[:3]], ["turn_on", "turn_off", "turn_on"])
+        self.assertEqual(self.hass.calls[2][2]["hs_color"], [240.0, 100.0])
+
+    async def test_unrelated_sensor_updates_do_not_starve_queued_color(self):
+        self.gate.next_at = asyncio.get_running_loop().time() + .06
+        self.start({**self.config, "red_entities": ["binary_sensor.red", "sensor.noisy"]})
+        self.hass.set("binary_sensor.red", "on")
+        async def noise():
+            for i in range(75):
+                self.hass.set("sensor.noisy", str(i))
+                await asyncio.sleep(.005)
+        task = asyncio.create_task(noise())
+        try:
+            await self.wait_calls(1)
+            self.assertFalse(task.done(), "command must be sent during continued irrelevant updates")
+            self.assertEqual(self.hass.calls[0][2]["hs_color"], [0.0, 100.0])
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    async def test_new_status_deactivation_during_dark_pause(self):
+        self.start({**self.config, "reset_between_colors": True})
+        self.hass.set("binary_sensor.red", "on")
+        await self.wait_calls(1)
+        self.hass.set("binary_sensor.blue", "on")
+        await self.wait_calls(2)
+        self.assertEqual(self.hass.calls[1][1], "turn_off")
+        self.hass.set("binary_sensor.blue", "off")
+        await self.wait_calls(3)
+        self.assertEqual(self.hass.calls[2][2]["hs_color"], [0.0, 100.0])
+        await asyncio.sleep(.06)
+        self.assertEqual(len(self.hass.calls), 3)
+
+    async def test_test_button_ignores_assignments_and_resumes(self):
+        self.hass.require_off_to_change = True
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .25), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .04):
+            c = self.start({**self.config, "reset_between_colors": True})
+            c.async_start_test()
+            await self.wait_calls(3)
+            self.assertTrue(c.diagnostic["test_active"])
+            self.assertEqual(c.diagnostic["active_count"], 0)
+            self.assertEqual(c.diagnostic["display_colors"], ["red", "green"])
+            self.assertEqual([x[1] for x in self.hass.color_history[:3]], [(0.0, 100.0), None, (120.0, 100.0)])
+            await asyncio.sleep(.29)
+            self.assertFalse(c.diagnostic["test_active"])
+            self.assertIsNone(self.hass.physical_colors["light.led"])
+
+    async def test_test_mode_respects_duty_limit_and_times_out(self):
+        self.hass.set("sensor.duty", "85")
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .08):
+            c = self.start({**self.config, "duty_sensors": ["sensor.duty"]})
+            c.async_start_test()
+            await asyncio.sleep(.14)
+            self.assertFalse(c.diagnostic["test_active"])
+            self.assertEqual(self.hass.calls, [])
+
+    async def test_six_compatibility_mode_leds_rotate_all_seven_colors(self):
+        self.hass.require_off_to_change = True
+        led_names = [f"light.compat_{i}" for i in range(6)]
+        expected = [tuple(HS_COLORS[color]) for color in COLORS]
+        for led in led_names:
+            self.hass.set(led, "off", self.attrs)
+            config = {**self.config, "target_led": led, "reset_between_colors": True}
+            for color in COLORS:
+                source = f"input_boolean.{led.split('.')[1]}_{color}"
+                config[f"{color}_entities"] = [source]
+                self.hass.set(source, "on")
+            self.start(config)
+        # Each of six LEDs sends 7 on calls and 6 off calls, sharing the gate.
+        async with asyncio.timeout(4):
+            while any(sum(1 for target, color in self.hass.color_history if target == led and color is not None) < 7 for led in led_names):
+                await asyncio.sleep(.01)
+        for led in led_names:
+            colors = [color for target, color in self.hass.color_history if target == led and color is not None]
+            self.assertEqual(colors[:7], expected)
+
+    async def test_test_only_entry_does_not_change_led_until_pressed(self):
+        self.hass.require_off_to_change = True
+        self.hass.physical_colors["light.led"] = (240.0, 100.0)
+        self.hass.set("light.led", "on", {**self.attrs, "hs_color": (240.0, 100.0)})
+        c = self.start({"target_led": "light.led"})
+        await asyncio.sleep(.07)
+        self.assertEqual(self.hass.calls, [])
+        self.assertEqual(c.diagnostic["status"], "test_ready")
+        with patch("hmip_multistatus_led.controller.TEST_TIMEOUT", .22), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .04):
+            c.async_start_test()
+            await self.wait_calls(4)
+            self.assertEqual([x[1] for x in self.hass.color_history[:4]], [None, (0.0, 100.0), None, (120.0, 100.0)])
+            await asyncio.sleep(.26)
+            self.assertFalse(c.diagnostic["test_active"])
+            self.assertEqual(c.diagnostic["status"], "test_ready")
+            self.assertIsNone(self.hass.physical_colors["light.led"])
+
+    async def test_all_seven_color_button_without_any_sources(self):
+        self.hass.require_off_to_change = True
+        c = self.start({"target_led": "light.led"})
+        with patch("hmip_multistatus_led.controller.FULL_TEST_TIMEOUT", .65), patch("hmip_multistatus_led.controller.TEST_INTERVAL", .035):
+            c.async_start_test(tuple(COLORS))
+            await self.wait_calls(13)
+            on_colors = [color for _, color in self.hass.color_history if color is not None]
+            self.assertEqual(on_colors[:7], [tuple(HS_COLORS[color]) for color in COLORS])
+            self.assertEqual(c.diagnostic["active_count"], 0)
+            self.assertEqual(c.diagnostic["display_colors"], list(COLORS))
 
     async def test_no_effect_if_not_supported(self):
         self.hass.set("light.led", "off", {"supported_color_modes": ["hs"]})

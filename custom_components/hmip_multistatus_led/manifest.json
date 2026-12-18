@@ -1,13 +1,14 @@
 {
   "domain": "hmip_multistatus_led",
   "name": "Homematic Multi-Status LED (Demo)",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "config_flow": true,
   "integration_type": "service",
   "iot_class": "local_push",
   "dependencies": [
     "light",
-    "sensor"
+    "sensor",
+    "button"
   ],
   "after_dependencies": [
     "homematicip_local"

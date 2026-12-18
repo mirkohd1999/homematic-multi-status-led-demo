@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import COLORS, DOMAIN, HMIP_DOMAIN, TARGET, TARGET_UID
 from .controller import CommandGate, LEDController
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

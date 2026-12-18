@@ -7,10 +7,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
-    BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES,
+    BLINK_SINGLE, RESET_BETWEEN_COLORS, BRIGHTNESS, COLORS, COLOR_MODES,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DOMAIN,
     DUTY_LIMIT, DUTY_SENSORS, HMIP_DOMAIN, INTERVAL, MIN_INTERVAL, TARGET,
-    UNAVAILABLE_STATES, TARGET_UID,
+    UNAVAILABLE_STATES, TARGET_UID, TEST_ONLY,
 )
 from .logic import wanted_states
 
@@ -55,6 +55,7 @@ def settings_schema(values=None, exclude=()):
         vol.Required(INTERVAL, default=values.get(INTERVAL, DEFAULT_INTERVAL)): numeric(MIN_INTERVAL, 300, "s"),
         vol.Required(BRIGHTNESS, default=values.get(BRIGHTNESS, DEFAULT_BRIGHTNESS)): numeric(1, 100, "%"),
         vol.Required(BLINK_SINGLE, default=values.get(BLINK_SINGLE, False)): selector.BooleanSelector(),
+        vol.Required(RESET_BETWEEN_COLORS, default=values.get(RESET_BETWEEN_COLORS, True)): selector.BooleanSelector(),
         vol.Optional(DUTY_SENSORS, default=values.get(DUTY_SENSORS, [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", multiple=True)
         ),
@@ -72,7 +73,6 @@ def settings_schema(values=None, exclude=()):
 
 def validate_settings(hass, target, values, entry_id=None):
     targets = configured_targets(hass, entry_id) | {target}
-    sources = set()
     for color in COLORS:
         key = f"{color}_entities"
         entities = values.get(key, [])
@@ -84,9 +84,6 @@ def validate_settings(hass, target, values, entry_id=None):
         states = wanted_states(values.get(f"{color}_state", "on"))
         if not states or states.intersection(UNAVAILABLE_STATES):
             return {f"{color}_state": "invalid_state"}
-        sources.update(entities)
-    if not sources:
-        return {"base": "no_sources"}
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.entry_id == entry_id:
             continue
@@ -116,13 +113,20 @@ class MultiStatusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(reg.unique_id)
                 self._abort_if_unique_id_configured()
                 self._target = target
+                if user_input.get(TEST_ONLY, False):
+                    state = self.hass.states.get(target)
+                    return self.async_create_entry(
+                        title=state.name if state else target,
+                        data={TARGET: target, TARGET_UID: reg.unique_id},
+                    )
                 return await self.async_step_colors()
         if not candidates:
             return self.async_abort(reason="no_leds")
         schema = vol.Schema({
             vol.Required(TARGET): selector.EntitySelector(selector.EntitySelectorConfig(
                 domain="light", include_entities=sorted(candidates)
-            ))
+            )),
+            vol.Optional(TEST_ONLY, default=False): selector.BooleanSelector()
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 

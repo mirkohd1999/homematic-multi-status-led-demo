@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
-    BLINK_SINGLE, BRIGHTNESS, COLORS, COLOR_MODES, HS_COLORS,
+    BLINK_SINGLE, RESET_BETWEEN_COLORS, TEST_INTERVAL, TEST_TIMEOUT, FULL_TEST_TIMEOUT, BRIGHTNESS, COLORS, COLOR_MODES, HS_COLORS,
     DEFAULT_BRIGHTNESS, DEFAULT_DUTY_LIMIT, DEFAULT_INTERVAL, DUTY_LIMIT,
     DUTY_SENSORS, GLOBAL_GAP, INTERVAL, MIN_INTERVAL, RETRY_DELAY, TARGET,
     UNAVAILABLE_STATES,
@@ -48,6 +48,13 @@ class LEDController:
         self.wake = asyncio.Event()
         self.rotation = Rotation(max(MIN_INTERVAL, float(config.get(INTERVAL, DEFAULT_INTERVAL))))
         self.sent = _NOT_SENT
+        self.in_dark_pause = False
+        self.test_until = None
+        self.test_rotation = None
+        self.test_colors = ()
+        self.test_generation = 0
+        self.test_changed_led = False
+        self.test_cleanup_pending = False
         self.retry_at = 0.0
         self.blocked = None
         self.target_ready = False
@@ -67,6 +74,10 @@ class LEDController:
             "source_states": {},
             "seconds_per_color": self.rotation.interval,
             "last_error": None,
+            "last_sent_action": None,
+            "test_active": False,
+            "display_colors": [],
+            "reset_between_colors": self.config.get(RESET_BETWEEN_COLORS, True),
         }
 
     @staticmethod
@@ -134,7 +145,45 @@ class LEDController:
             self.unsubscribe()
             self.unsubscribe = None
 
+    @callback
+    def async_start_test(self, colors=("red", "green")):
+        """Start a bounded color test, independent of status assignments."""
+        if self.test_until is not None:
+            return
+        self.test_colors = tuple(color for color in COLORS if color in colors)
+        if len(self.test_colors) < 2:
+            return
+        duration = FULL_TEST_TIMEOUT if len(self.test_colors) > 2 else TEST_TIMEOUT
+        self.test_until = asyncio.get_running_loop().time() + duration
+        self.test_rotation = Rotation(TEST_INTERVAL)
+        self.test_changed_led = False
+        self.test_generation += 1
+        self._publish(test_active=True)
+        self.wake.set()
+
+    @callback
+    def _finish_test(self):
+        self.test_until = None
+        self.test_rotation = None
+        self.test_colors = ()
+        self.test_cleanup_pending = self.test_changed_led and not self.sources
+        self.test_generation += 1
+        self.rotation = Rotation(self.rotation.interval)
+        self._publish(test_active=False)
+
+    def _actual_active(self):
+        source_states = {
+            entity: self._value(self.hass.states.get(entity)) for entity in self.sources
+        }
+        return active_colors(self.config, source_states), source_states
+
+    def _effective_active(self):
+        return self.test_colors if self.test_until is not None else self._actual_active()[0]
+
     async def _wait(self, delay=None):
+        if self.test_until is not None:
+            remaining = max(0, self.test_until - asyncio.get_running_loop().time())
+            delay = remaining if delay is None else min(delay, remaining)
         if delay is None:
             await self.wake.wait()
         elif delay > 0:
@@ -149,29 +198,46 @@ class LEDController:
             float(self.config.get(DUTY_LIMIT, DEFAULT_DUTY_LIMIT)),
         )
 
+    def _needs_off(self, color, state):
+        """Re-arm a fixed-color LED by explicitly turning it off before a new color."""
+        if color is None or self.in_dark_pause or not self.config.get(RESET_BETWEEN_COLORS, True):
+            return False
+        if self.sent is _NOT_SENT:
+            return state.state == "on"
+        old_color = self.sent[0]
+        return old_color is not None and old_color != color
+
     async def run(self):
         loop = asyncio.get_running_loop()
         while True:
             self.wake.clear()
+            now = loop.time()
+            if self.test_until is not None and now >= self.test_until:
+                self._finish_test()
+            testing = self.test_until is not None
+            generation = self.test_generation
             state = self.hass.states.get(self.target)
             self._reported(state)
-            source_states = {
-                entity: self._value(self.hass.states.get(entity)) for entity in self.sources
-            }
-            active = active_colors(self.config, source_states)
+            actual_active, source_states = self._actual_active()
+            active = self.test_colors if testing else actual_active
+            rotation = self.test_rotation if testing else self.rotation
             self._publish(
-                active_colors=list(active),
-                active_count=len(active),
+                active_colors=list(actual_active),
+                active_count=len(actual_active),
                 source_states=source_states,
+                display_colors=list(active),
+                test_active=testing,
             )
             if not self.target_validator() or not self._ready(state):
                 self.sent = _NOT_SENT
+                self.in_dark_pause = False
                 self.target_ready = False
                 self._publish(status="target_unavailable")
                 await self._wait()
                 continue
             if not self.target_ready:
                 self.sent = _NOT_SENT
+                self.in_dark_pause = False
                 self.target_ready = True
             blocked = self._duty_blocked()
             if blocked != self.blocked:
@@ -185,15 +251,18 @@ class LEDController:
                 self._publish(status="duty_cycle_paused")
                 await self._wait()
                 continue
-
-            now = loop.time()
+            # A test-only entry must not switch its LED just because it was
+            # installed. Only a deliberate test press can change it.
+            if not self.sources and not testing and not self.test_cleanup_pending:
+                self._publish(status="test_ready", requested_color=None)
+                await self._wait()
+                continue
             if now < self.retry_at:
                 self._publish(status="retry_wait")
                 await self._wait(self.retry_at - now)
                 continue
-            color = self.rotation.choose(active, now)
-            # Multiple statuses always mean direct, alternating colors. The native
-            # blink effect only repeats one color and must not hide this rotation.
+
+            color = rotation.choose(active, now)
             blink = len(active) == 1 and self.config.get(BLINK_SINGLE, False)
             effect = effect_for(state.attributes.get("effect_list"), bool(blink)) if color else None
             signature = (color, effect)
@@ -208,36 +277,61 @@ class LEDController:
                         self._publish(status="waiting_for_command")
                         async with self.gate.lock:
                             await self.gate.wait()
-                            if (self.wake.is_set() or self._duty_blocked()
-                                or not self.target_validator()
-                                or not self._ready(self.hass.states.get(self.target))):
+                            fresh = self.hass.states.get(self.target)
+                            # Re-evaluate the *matched colors*, not any state event.
+                            # Frequent sensor updates that don't change the active set
+                            # must not starve a queued color command.
+                            if (generation != self.test_generation
+                                or (testing and loop.time() >= self.test_until)
+                                or active != self._effective_active()
+                                or self._duty_blocked()
+                                or not self.target_validator() or not self._ready(fresh)):
                                 continue
+                            fresh_effect = effect_for(fresh.attributes.get("effect_list"), bool(blink)) if color else None
+                            if fresh_effect != effect:
+                                continue
+                            reset = self._needs_off(color, fresh)
+                            command_color = None if reset else color
+                            command_effect = None if reset else effect
                             data = {"entity_id": self.target}
                             service = "turn_off"
-                            if color:
+                            if command_color:
                                 service = "turn_on"
-                                # Homematic(IP) Local fixed-color LEDs natively expose HS.
-                                # Pass hue/saturation explicitly, not converted RGB.
-                                data["hs_color"] = list(HS_COLORS[color])
+                                data["hs_color"] = list(HS_COLORS[command_color])
                                 data["brightness_pct"] = int(self.config.get(BRIGHTNESS, DEFAULT_BRIGHTNESS))
-                                if effect is not None:
-                                    data["effect"] = effect
-                            _LOGGER.debug("LED %s: active=%s, action=%s, requested=%s, effect=%s",
-                                          self.target, active, service, color, effect)
+                                if command_effect is not None:
+                                    data["effect"] = command_effect
+                            _LOGGER.debug("LED %s: active=%s action=%s requested=%s effect=%s test=%s",
+                                          self.target, active, service, command_color, command_effect, testing)
                             try:
                                 await self.hass.services.async_call("light", service, data, blocking=True)
                             finally:
                                 self.gate.mark()
-                        self.sent = signature
-                        self._publish(last_sent_color=color, last_sent_effect=effect, last_error=None, status="running")
+                        self.sent = (command_color, command_effect)
+                        if testing:
+                            self.test_changed_led = True
+                        self.in_dark_pause = reset
+                        self._publish(
+                            last_sent_color=command_color, last_sent_effect=command_effect,
+                            last_sent_action=service, last_error=None,
+                            status="dark_pause" if reset else "running",
+                        )
+                        # The next color is not displayed until turn_on is actually
+                        # sent. Keep the current rotation index through the off phase.
+                        if reset or generation != self.test_generation:
+                            continue
                     except Exception as err:
                         _LOGGER.exception("LED command failed for %s; retrying in %.0f s", self.target, RETRY_DELAY)
                         self.sent = _NOT_SENT
+                        self.in_dark_pause = False
                         self.retry_at = loop.time() + RETRY_DELAY
                         self._publish(status="retry_wait", last_error=type(err).__name__)
                         continue
 
             self.retry_at = 0.0
-            self.rotation.commit(active, color, loop.time())
-            deadline = self.rotation.deadline
+            rotation.commit(active, color, loop.time())
+            if not testing and self.test_cleanup_pending and color is None:
+                self.test_cleanup_pending = False
+                self._publish(status="test_ready")
+            deadline = rotation.deadline
             await self._wait(None if deadline is None else max(0, deadline - loop.time()))

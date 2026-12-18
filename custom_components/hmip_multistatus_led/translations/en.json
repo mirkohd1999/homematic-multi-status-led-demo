@@ -6,12 +6,16 @@
         "title": "Choose LED",
         "description": "Select a status LED, not the relay output. Only free color-capable Homematic local lights are listed.",
         "data": {
-          "target_led": "Status LED"
+          "target_led": "Status LED",
+          "test_only": "Test LED only (no status assignments)"
+        },
+        "data_description": {
+          "test_only": "Creates an LED entry with color test buttons right away. Assign statuses later via options."
         }
       },
       "colors": {
         "title": "Configure LED and statuses",
-        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty.",
+        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty. Leave every entity list empty if you only want the color tests.",
         "data": {
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
@@ -31,7 +35,8 @@
           "cyan_entities": "Cyan – entities (OR)",
           "cyan_state": "Cyan – active state",
           "white_entities": "White – entities (OR)",
-          "white_state": "White – active state"
+          "white_state": "White – active state",
+          "reset_between_colors": "Compatibility mode: switch off before changing color"
         },
         "data_description": {
           "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
@@ -43,7 +48,8 @@
           "yellow_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
-          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on."
+          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "reset_between_colors": "Enabled by default. Sends an additional off command subject to shared rate limiting. Disable if direct color changes work reliably."
         }
       }
     },
@@ -63,7 +69,7 @@
     "step": {
       "init": {
         "title": "Configure LED and statuses",
-        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty.",
+        "description": "Assign one or more entities to each color. A matching state activates the color. Leave unused entity lists empty. Leave every entity list empty if you only want the color tests.",
         "data": {
           "interval": "Time per color (seconds)",
           "brightness": "Brightness (%)",
@@ -83,7 +89,8 @@
           "cyan_entities": "Cyan – entities (OR)",
           "cyan_state": "Cyan – active state",
           "white_entities": "White – entities (OR)",
-          "white_state": "White – active state"
+          "white_state": "White – active state",
+          "reset_between_colors": "Compatibility mode: switch off before changing color"
         },
         "data_description": {
           "interval": "Default 10 s; use 5 s only for brief tests of one LED. Multiple active colors alternate directly. LEDs share the command limiter.",
@@ -95,7 +102,8 @@
           "yellow_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "violet_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
           "cyan_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
-          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on."
+          "white_state": "Raw HA state, e.g. on or open|opening. Binary sensors are usually on.",
+          "reset_between_colors": "Enabled by default. Sends an additional off command subject to shared rate limiting. Disable if direct color changes work reliably."
         }
       }
     },

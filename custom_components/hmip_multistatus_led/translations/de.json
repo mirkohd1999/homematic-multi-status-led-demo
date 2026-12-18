@@ -6,12 +6,16 @@
         "title": "LED auswählen",
         "description": "Wähle ausschließlich eine Kontroll-LED, nicht den Relaisausgang. Die Liste enthält freie farbfähige Homematic(IP)-Local-Lichter.",
         "data": {
-          "target_led": "Kontroll-LED"
+          "target_led": "Kontroll-LED",
+          "test_only": "Nur LED testen (ohne Statuszuordnung)"
+        },
+        "data_description": {
+          "test_only": "Erstellt direkt einen LED-Eintrag mit den Farbtest-Knöpfen. Statusfarben können später über Optionen zugeordnet werden."
         }
       },
       "colors": {
         "title": "LED und Status konfigurieren",
-        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen.",
+        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen. Alle Entitäten dürfen leer bleiben, wenn du nur den Farbtest nutzen möchtest.",
         "data": {
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
@@ -31,7 +35,8 @@
           "cyan_entities": "Türkis – Entitäten (ODER)",
           "cyan_state": "Türkis – aktiver Zustand",
           "white_entities": "Weiß – Entitäten (ODER)",
-          "white_state": "Weiß – aktiver Zustand"
+          "white_state": "Weiß – aktiver Zustand",
+          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten"
         },
         "data_description": {
           "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
@@ -43,7 +48,8 @@
           "yellow_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
-          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on."
+          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "reset_between_colors": "Standard an. Verwendet einen zusätzlichen Ausschaltbefehl und respektiert die gemeinsame Funkbegrenzung. Ausschalten, wenn direkte Farbwechsel zuverlässig funktionieren."
         }
       }
     },
@@ -63,7 +69,7 @@
     "step": {
       "init": {
         "title": "LED und Status konfigurieren",
-        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen.",
+        "description": "Belege jede der sieben Farben mit einer oder mehreren Entitäten. Wenn eine davon den aktiven Zustand hat, wird die Farbe angezeigt. Nicht benötigte Farbfelder leer lassen. Alle Entitäten dürfen leer bleiben, wenn du nur den Farbtest nutzen möchtest.",
         "data": {
           "interval": "Leuchtdauer je Farbe (Sekunden)",
           "brightness": "Helligkeit (%)",
@@ -83,7 +89,8 @@
           "cyan_entities": "Türkis – Entitäten (ODER)",
           "cyan_state": "Türkis – aktiver Zustand",
           "white_entities": "Weiß – Entitäten (ODER)",
-          "white_state": "Weiß – aktiver Zustand"
+          "white_state": "Weiß – aktiver Zustand",
+          "reset_between_colors": "Kompatibilitätsmodus: zwischen Farben aus- und einschalten"
         },
         "data_description": {
           "interval": "Standard 10 s; 5 s nur für kurze Tests einer LED. Mehrere aktive Farben wechseln direkt. Mehrere LEDs teilen sich die Funkbegrenzung.",
@@ -95,7 +102,8 @@
           "yellow_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "violet_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
           "cyan_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
-          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on."
+          "white_state": "Interner HA-Zustand, z. B. on oder open|opening. Bei Binärsensoren meist on.",
+          "reset_between_colors": "Standard an. Verwendet einen zusätzlichen Ausschaltbefehl und respektiert die gemeinsame Funkbegrenzung. Ausschalten, wenn direkte Farbwechsel zuverlässig funktionieren."
         }
       }
     },

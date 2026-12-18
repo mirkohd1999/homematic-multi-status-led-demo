@@ -1,4 +1,4 @@
-# Homematic Multi-Status LED – DEMO v0.1.1
+# Homematic Multi-Status LED – DEMO v0.1.2
 
 > **Öffentlicher Entwicklungsstand / Proof of Concept.** Die Software wurde
 > mit simulierten Tests geprüft, aber noch nicht an einer realen CCU3 bzw.
@@ -38,12 +38,35 @@ gegebenenfalls deaktivierten Entitäten des Wandtasters prüfen.
 5. Die gewünschte **Kontroll-LED** auswählen (nicht den Relaisausgang und nicht
    einen gemeinsamen Kanal aller sechs LEDs). Nur farbfähige Entitäten von
    Homematic(IP) Local werden zur Auswahl angeboten.
-6. Farbfelder und Optionen ausfüllen. Für weitere LEDs oder Wandtaster die
+6. Entweder **Nur LED testen (ohne Statuszuordnung)** aktivieren und bestätigen,
+   oder Farbfelder und Optionen ausfüllen. Für weitere LEDs oder Wandtaster die
    Integration noch einmal hinzufügen; pro Kontroll-LED gibt es einen Eintrag.
 
 Das Repository enthält HACS-Metadaten als Vorbereitung für die spätere
 Veröffentlichung. Es ist **keine offizielle HACS-Integration** und es gibt
 keinen regulären Release. In dieser Demo ist die manuelle Installation vorgesehen.
+
+## Sofortiger LED-Test ohne Status-Entitäten (neu in v0.1.2)
+
+1. Integration hinzufügen, eine Kontroll-LED auswählen und **Nur LED testen
+   (ohne Statuszuordnung)** aktivieren. Wenn die LED bereits eingerichtet ist,
+   verwende den vorhandenen Eintrag.
+2. Unter Einstellungen → Geräte & Dienste → Homematic Multi-Status LED (Demo)
+   → Entitäten den passenden Testknopf auswählen (Diagnose-Entitäten).
+3. **Farbtest Rot Grün** drücken. Die LED durchläuft etwa 45 Sekunden lang
+   Rot → Aus → Grün → Aus → Rot … unabhängig von der Statuszuordnung.
+   Alternativ **Farbtest alle 7 Farben** für bis zu 100 Sekunden drücken.
+4. Der Test endet automatisch. Ein reiner Testeintrag steuert die LED erst nach
+   einem bewussten Tastendruck und schaltet sie anschließend aus, sofern der
+   Duty-Cycle-Schutz und die Verbindung es erlauben. Ein bestehender Eintrag
+   stellt danach wieder seine Statusanzeige her.
+5. Die 5-Sekunden-Befehlsbegrenzung gilt auch beim Test. Teste zunächst nur eine
+   LED, während andere LED-Einträge nicht rotieren.
+
+Wenn Rot/Grün jetzt wechseln, funktioniert die physische Farbsteuerung über HA.
+Zeigt die LED auch beim Test nur eine Farbe, ist der Fehler von den
+Statuszuordnungen unabhängig; dann bitte die Attribute des neuen Diagnosesensors
+und die Homematic(IP)-Local-/CCU3-Version für die weitere Analyse bereitstellen.
 
 ## Ein Beispiel: LED 1 an der Haustür
 
@@ -74,18 +97,21 @@ Zahlenvergleiche zunächst über einen Template-Binärsensor oder einen Helfer a
 Farben. Jede LED zeigt die ihr zugeordneten aktiven Farben in einem eigenen
 Umlauf an; sie können nicht alle gleichzeitig leuchten.
 
-**Neu in v0.1.1:** Bei zwei oder mehr aktiven Farben (z. B. Rot und Grün)
-schaltet die Integration direkt **Rot → Grün → Rot → Grün**. Sie verwendet
-dafür explizite HS-Farbwerte und, falls angeboten, den Geräte-Effekt ON.
-Die alte Mehrfach-Blinkoption wird nicht mehr verwendet, da sie nur dieselbe
-einzelne Farbe blinken ließ. Eine zusätzlich aktivierte Farbe wird unter
-Beachtung der gemeinsamen Funkbegrenzung sofort in die Anzeige aufgenommen.
+**Neu in v0.1.2:** Der Kompatibilitätsmodus schaltet die LED vor einem
+Farbwechsel explizit aus und wieder mit der nächsten Farbe ein. Damit wird
+die Farbauswahl auch bei Geräten, die Farbänderungen im eingeschalteten Zustand
+ignorieren könnten, separat ausgelöst. Dieser Modus ist standardmäßig aktiv;
+wenn direkte Farbwechsel funktionieren, kann die Option
+**Kompatibilitätsmodus: zwischen Farben aus- und einschalten** deaktiviert werden.
+Die gemeinsame Befehlsbegrenzung bleibt erhalten. Unveränderte Statusmeldungen
+dürfen wartende Farbbefehle nicht mehr unnötig abbrechen.
 
 - Keine Farbe aktiv: LED aus.
 - Eine Farbe aktiv: Dauerlicht (Standard), optional natives Blinken.
-- Mehrere Farben aktiv: zyklisch durch die aktiven Farben, ohne Dunkelpause.
-  Das Gerät erhält die Farben nacheinander; natives Blinken ist nur noch bei
-  einem einzigen aktiven Status optional verfügbar.
+- Mehrere Farben aktiv: zyklisch durch die aktiven Farben. Im
+  Kompatibilitätsmodus liegt zwischen den Farben eine Dunkelpause von mindestens
+  fünf Sekunden; im direkten Modus entfällt sie. Natives Blinken ist nur
+  bei einem einzigen aktiven Status optional verfügbar.
 - Die Reihenfolge ist Rot, Grün, Blau, Gelb, Violett, Türkis, Weiß.
 - Eine neu hinzukommende Farbe wird als Nächstes angezeigt; entfällt die
   aktuelle Farbe, springt die Anzeige zu einer noch aktiven Farbe.
@@ -113,7 +139,11 @@ einer anderen Automation oder einem Sammel-LED-Kanal.
   Andere Homematic-Integrationen bzw. Automationen werden davon nicht begrenzt.
   Wenn alle sechs LEDs rotieren, kann der Abstand pro LED deutlich größer werden
   (bei gleichzeitig fälligen Befehlen und sechs LEDs mindestens ungefähr 30
-  Sekunden pro Runde plus Übertragungszeiten). Das ist beabsichtigt.
+  Sekunden pro Runde plus Übertragungszeiten im direkten Modus). Im
+  Aus-/Ein-Kompatibilitätsmodus werden zusätzliche Ausschaltbefehle gesendet;
+  bei sechs gleichzeitig rotierenden LEDs kann eine Runde ungefähr 60 Sekunden
+  oder länger dauern. Das ist beabsichtigt. Beginne mit einer LED; wenn der
+  direkte Modus funktioniert, verwende ihn zur Reduktion des Funkverkehrs.
 - Optional (empfohlen): den CCU3-Duty-Cycle-Sensor in Prozent auswählen.
   Ab 70 % (einstellbar) oder bei nicht verfügbarem/ungültigem Sensor werden
   alle Befehle dieses LED-Eintrags pausiert. Das Display bleibt dann
@@ -150,21 +180,22 @@ keine sicherheitskritische Alarmierung.
 2. Zwei `input_boolean`-Helfer erstellen, Rot und Blau zuordnen und jeweils
    `on` als aktiven Zustand eintragen. Option Duty-Cycle-Sensor wählen.
 3. Beide Helfer aus: LED aus. Nur Rot an: Rot leuchtet dauerhaft.
-   Beide an: Rot und Blau wechseln direkt, ohne natives Blinken.
+   Beide an: Rot und Blau wechseln, im Kompatibilitätsmodus mit Dunkelpause.
    Rot aus: Blau dauerhaft. Beide aus: LED aus.
 4. Status- und CCU3-Verfügbarkeit kontrollieren. Bei einer Warnung über hohen
    Duty Cycle Wechselintervall erhöhen oder LED-Steuerung pausieren.
 5. Erst danach weitere LEDs einrichten.
 
-## Update von Demo v0.1.0
+## Update von Demo v0.1.0 oder v0.1.1
 
 1. Neueste Dateien herunterladen und den vorhandenen Integrationsordner
    unter `custom_components/hmip_multistatus_led` damit ersetzen.
 2. HA neu starten. Die vorhandenen Konfigurationseinträge bleiben erhalten.
 3. In den Optionen der zu testenden LED die Haltedauer auf 10 Sekunden setzen.
-   Die alte Option zur Hardware-Blinkfunktion bei mehreren Farben entfällt.
-4. Zum kurzen Test zwei unterschiedliche Farben mit zwei Helfern auf "on"
-   aktivieren; die LED soll beide Farben abwechselnd anzeigen.
+   Der neue Kompatibilitätsmodus ist standardmäßig aktiviert; die alte Option
+   zur Hardware-Blinkfunktion bei mehreren Farben entfällt.
+4. Den neuen **Farbtest Rot Grün** drücken. Erst wenn die Farben richtig
+   wechseln, zwei unterschiedliche Farben mit Status-Entitäten testen.
 
 ## Diagnose: Die LED zeigt nur eine Farbe
 
@@ -173,15 +204,18 @@ In Entwicklerwerkzeuge → Zustände nach dem Namen der LED und "Statusfarben"
 suchen. Sein Zahlenwert gibt an, wie viele Farben Home Assistant tatsächlich
 als aktiv erkennt. Zu seinen Attributen gehören:
 
-- `active_colors`: alle aktiven Farben.
+- `active_colors`: alle aktiven Farben aus tatsächlichen Statusquellen.
+- `display_colors`: die momentan zu durchlaufenden Farben, einschließlich Test.
+- `test_active`: ist ein manueller Farbtest aktiv?
+- `last_sent_action`: zuletzt angeforderte Lichtaktion (turn_on/turn_off).
 - `source_states`: interne Zustände der zugeordneten HA-Entitäten.
 - `requested_color`: die als Nächstes angeforderte Farbe.
 - `last_sent_color`: Farbe des zuletzt abgeschlossenen HA-Serviceaufrufs
   (keine Garantie einer physischen Bestätigung).
 - `reported_hs_color`, `reported_rgb_color`, `reported_effect`:
   von Homematic(IP) Local gemeldete Werte, sofern verfügbar.
-- `status`: running, waiting_for_command, duty_cycle_paused,
-  target_unavailable oder retry_wait.
+- `status`: running, waiting_for_command, dark_pause, test_ready,
+  duty_cycle_paused, target_unavailable oder retry_wait.
 
 Wenn der Sensor nur 1 anzeigt, liegt nur ein aktiver Farbstatus vor.
 Wenn er 2 anzeigt und sich `last_sent_color` abwechselt, die physische LED
@@ -194,10 +228,12 @@ Blinken gestellt werden.
 
 Die Python-Dateien wurden syntaktisch kompiliert. Automatisierte Tests prüfen
 Farbwahl (alle sieben Farben), ODER-Bedingungen, zyklische Rotation,
-Einzelstatus, direkte Rot-Grün-Farbwechsel, sechs unabhängige LEDs
-mit je sieben Farben (42 Farbsignale), Duty-Cycle-Schutz,
-Befehlsbegrenzung sowie Ausfall, Wiederanlauf und Fehlerwiederholungen mit
-einer simulierten Home-Assistant-Schnittstelle.
+Einzelstatus, direkte und Aus-/Ein-Rot-Grün-Farbwechsel, sechs unabhängige
+LEDs mit je sieben Farben (42 Farbsignale), Testmodus ohne Statusquellen,
+Testende, Duty-Cycle-Schutz, Befehlsbegrenzung sowie Ausfall, Wiederanlauf und
+Fehlerwiederholungen mit einer simulierten Home-Assistant-Schnittstelle.
+31 Tests wurden in der Entwicklung erfolgreich ausgeführt; ein simulierter
+LED-Treiber ignoriert absichtlich Farbwechsel im eingeschalteten Zustand.
 
 Teste beispielsweise nach dem Entpacken:
 ```sh
